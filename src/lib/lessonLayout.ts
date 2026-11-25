@@ -2,14 +2,12 @@ import type { ModuleLesson } from './database.types'
 
 /* Student lesson map layout: spread the lessons and place labels clear of each other. u = px per design px. */
 
-/** belowFar: staggered lower, so neighbours on the same row don't collide. */
-export type LabelSide = 'below' | 'above' | 'belowFar' | 'right' | 'left'
+export type LabelSide = 'below' | 'above' | 'right' | 'left'
 type Box = { x: number; y: number; w: number; h: number }
 
 const LABEL_W = 190 // max label width, design px
 const LABEL_LINE = 20 // label line height, design px
 const GAP = 10 // orb ↔ label gap, design px
-export const STAGGER = 36 // extra drop for 'belowFar', design px
 
 /** Rough label size (design px) for wrapping text at LABEL_W. */
 function labelSize(text: string) {
@@ -52,7 +50,6 @@ export function arrangeLessons(lessons: Pick<ModuleLesson, 'id' | 'title' | 'x' 
     const boxes: Record<LabelSide, Box> = {
       below: { x: p.x - bw / 2, y: p.y + orbR + g, w: bw, h: bh },
       above: { x: p.x - bw / 2, y: p.y - orbR - g - bh, w: bw, h: bh },
-      belowFar: { x: p.x - bw / 2, y: p.y + orbR + g + STAGGER * u, w: bw, h: bh },
       right: { x: p.x + orbR + g, y: p.y - bh / 2, w: bw, h: bh },
       left: { x: p.x - orbR - g - bw, y: p.y - bh / 2, w: bw, h: bh },
     }
@@ -60,7 +57,8 @@ export function arrangeLessons(lessons: Pick<ModuleLesson, 'id' | 'title' | 'x' 
       [...placed, ...orbs].reduce((sum, o) => sum + overlap(b, o), 0) +
       // The part of the label that would fall outside the panel.
       (b.w * b.h - overlap(b, { x: 0, y: 0, w, h }))
-    const order: LabelSide[] = ['below', 'above', 'belowFar', 'right', 'left']
+    // Every label sits the same distance (GAP) from its orb, on whichever side is free.
+    const order: LabelSide[] = ['below', 'above', 'right', 'left']
     const best = order.find((sd) => cost(boxes[sd]) === 0) ?? order.reduce((a, b) => (cost(boxes[b]) < cost(boxes[a]) ? b : a))
     sides.set(l.id, best)
     placed.push(boxes[best])

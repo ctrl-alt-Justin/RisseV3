@@ -111,7 +111,7 @@ export type ModuleRelation = { module_id: string; other_id: string; kind: Module
 export type LessonPrerequisite = { lesson_id: string; requires_id: string }
 export type LessonProgress = { user_id: string; lesson_id: string; completed_at: string }
 
-export type Class = { id: string; mentor_id: string; name: string; description: string; created_at: string }
+export type Class = { id: string; mentor_id: string; name: string; subject: string; description: string; created_at: string }
 export type ClassMember = { class_id: string; student_id: string; added_at: string }
 export type ClassModule = { class_id: string; module_id: string; assigned_at: string }
 

@@ -56,7 +56,7 @@ function ModuleRow({
               {module.title}
             </Link>
           </h3>
-          <div className="mt-6 flex items-center gap-14">
+          <div className="mt-14 flex items-center gap-22">
             <LevelTag level={module.level} />
             <span className="text-caption leading-[1.2] text-ink">{module.step_count} Learning Steps</span>
           </div>
@@ -123,6 +123,7 @@ export function Modules() {
   return (
     <div className="-ml-13 flex h-full flex-col">
       <PageHeader
+        className="ml-13"
         title="Currently Enrolled"
         actions={
           <>
@@ -160,8 +161,16 @@ export function Modules() {
             </p>
           )}
 
-          <div className="mt-41 flex h-44 items-center justify-between">
-            <SectionLabel>Explore</SectionLabel>
+          <div className="relative z-10 mt-41 flex h-44 items-center justify-between">
+            {/*
+              Explore sits on the same centre line as the three icons on the right (the row is h-44,
+              the icons' height). The icons' artwork sits ~1 px below their box centre, so the label
+              is nudged down to match: translate-y-[0.1rem] = 1 px (raise/lower it to fine-tune).
+              Left indent: ml-40 (px) — other section labels keep theirs.
+            */}
+            <div className="flex h-44 translate-y-[0.1rem] items-center">
+              <SectionLabel indent="ml-40">Explore</SectionLabel>
+            </div>
             <div className="mr-17 flex items-center gap-9">
               <IconButton icon={binocularsIcon} size={44} label="Search modules" />
               <IconButton icon={filterIcon} size={44} label="Filter" />
@@ -169,7 +178,8 @@ export function Modules() {
             </div>
           </div>
 
-          <ul className="-mx-14 mt-7 mb-75 flex min-h-0 flex-1 flex-col gap-25 overflow-y-auto px-14 pt-10 pb-15">
+          {/* Padding gives the hover glow (25 px blur) room inside the scroll area; the negative margins keep the cards where they were. */}
+          <ul className="-mx-30 -mt-20 mb-60 flex min-h-0 flex-1 flex-col gap-25 overflow-y-auto px-30 pt-24 pb-30">
             {explore.map((m) => (
               <ModuleRow
                 key={m.id}

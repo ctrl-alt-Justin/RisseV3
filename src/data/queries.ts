@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/context'
-import type { Profile } from '../lib/database.types'
+import type { Profile, Project } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 
 /*
@@ -60,6 +60,15 @@ export function useProjects() {
   return useQuery({
     queryKey: keys.projects,
     queryFn: async () => must(await supabase.from('projects').select('*').order('created_at', { ascending: false })),
+  })
+}
+
+/** Create a project (e.g. from Ask Risse's project picker); resolves with the new project. */
+export function useCreateProject() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (name: string) => must<Project>(await supabase.from('projects').insert({ name: name.trim() }).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   })
 }
 

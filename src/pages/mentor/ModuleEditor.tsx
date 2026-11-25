@@ -122,7 +122,7 @@ function Editor({ module }: { module: Module }) {
       />
 
       {/* Header */}
-      <header className="flex h-175 shrink-0 items-start gap-24 pt-55 pl-10">
+      <header className="flex h-175 shrink-0 items-start gap-24 pt-58 pl-10">
         <div className="min-w-0 flex-1">
           <label htmlFor="module-title" className="sr-only">
             Module title

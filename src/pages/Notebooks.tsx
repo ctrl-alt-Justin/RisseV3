@@ -45,7 +45,7 @@ function ProjectCard({ project, logCount }: { project: Project; logCount: number
   return (
     <a
       href={`#project-${project.id}`}
-      className="relative flex h-162 flex-col justify-between rounded-card border border-muted px-30 pt-37 pb-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
+      className="relative flex h-162 flex-col justify-between rounded-card border border-muted p-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
     >
       <span className="truncate text-heading leading-[1.2] text-ink">{project.name}</span>
       <span className="flex items-baseline justify-between text-body leading-[1.2] text-muted">

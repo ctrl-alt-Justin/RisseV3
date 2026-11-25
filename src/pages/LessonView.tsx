@@ -194,7 +194,7 @@ export function LessonView() {
                   <div className="min-w-0 flex-1">
                     <p className="text-caption leading-[1.2] font-bold text-orange">Module</p>
                     <h1 className="mt-6 truncate text-[4.2rem] leading-[1.2] font-bold text-ink">{lesson.title}</h1>
-                    <div className="mt-6 flex items-center gap-14">
+                    <div className="mt-16 flex items-center gap-14">
                       <span
                         className={`inline-flex h-19 max-w-260 items-center truncate rounded-full px-10 text-tiny leading-none text-paper ${
                           TAG_COLORS[data.module.level]
@@ -284,7 +284,10 @@ export function LessonView() {
                     type="button"
                     disabled={!next}
                     onClick={() => next && go(next.id)}
-                    className="flex min-w-0 items-center gap-6 rounded-full px-14 py-8 text-caption text-subtle hover:bg-chip/60 hover:text-ink disabled:invisible"
+                    // Once this lesson is complete, the way on is highlighted in orange.
+                    className={`flex min-w-0 items-center gap-6 rounded-full px-14 py-8 text-caption disabled:invisible ${
+                      status === 'done' ? 'font-bold text-orange hover:bg-orange/10 hover:text-flame' : 'text-subtle hover:bg-chip/60 hover:text-ink'
+                    }`}
                   >
                     <span className="truncate">{next?.title ?? 'Next'}</span> <ChevronRight className="size-18 shrink-0" />
                   </button>

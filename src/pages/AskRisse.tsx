@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import backIcon from '../assets/figma/lg-back.svg'
 import attachIcon from '../assets/figma/icon-attach.svg'
-import caretIcon from '../assets/figma/icon-caret-down.svg'
 import kebabIcon from '../assets/figma/icon-kebab.svg'
 import sendIcon from '../assets/figma/icon-send.svg'
+import { ProjectPicker } from '../components/ProjectPicker'
 import { IconButton } from '../components/ui'
 import { useCreateLog, useProfile, useProjects } from '../data/queries'
 import { firstName } from '../lib/format'
@@ -104,22 +104,7 @@ export function AskRisse() {
           >
             Log
           </button>
-          <label className="relative flex h-35 items-center rounded-full border border-orange text-orange hover:bg-orange/10">
-            <span className="sr-only">Project</span>
-            <select
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-              className="h-full cursor-pointer appearance-none rounded-full bg-transparent pr-50 pl-26 text-body leading-[1.2] outline-none"
-            >
-              <option value="">Project</option>
-              {(projects.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <img src={caretIcon} alt="" className="pointer-events-none absolute right-23 h-7 w-13" />
-          </label>
+          <ProjectPicker value={project} onChange={setProject} />
         </div>
 
         <input

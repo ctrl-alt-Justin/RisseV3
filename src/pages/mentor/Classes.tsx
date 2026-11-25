@@ -10,9 +10,12 @@ function ClassCard({ cls }: { cls: ClassSummary }) {
   return (
     <Link
       to={`/classes/${cls.id}`}
-      className="relative flex h-162 flex-col justify-between rounded-card border border-muted px-30 pt-37 pb-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
+      className="relative flex h-162 flex-col justify-between rounded-card border border-muted p-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
     >
-      <span className="truncate text-heading leading-[1.2] text-ink">{cls.name}</span>
+      <span className="min-w-0">
+        {cls.subject && <span className="mb-4 block truncate text-caption text-subtle">{cls.subject}</span>}
+        <span className="block truncate text-heading leading-[1.2] text-ink">{cls.name}</span>
+      </span>
       <span className="flex items-baseline justify-between text-body leading-[1.2] text-muted">
         <span>
           {cls.studentCount} {cls.studentCount === 1 ? 'Student' : 'Students'}
@@ -25,22 +28,23 @@ function ClassCard({ cls }: { cls: ClassSummary }) {
   )
 }
 
-function NewClassForm({ onDone }: { onDone: () => void }) {
+function NewClassForm({ subjects, onDone }: { subjects: string[]; onDone: () => void }) {
   const navigate = useNavigate()
   const create = useCreateClass()
   const [name, setName] = useState('')
+  const [subject, setSubject] = useState('')
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    create.mutate(name, { onSuccess: (cls) => navigate(`/classes/${cls.id}`) })
+    create.mutate({ name, subject }, { onSuccess: (cls) => navigate(`/classes/${cls.id}`) })
   }
 
   return (
     <form
       onSubmit={submit}
       onKeyDown={(e) => e.key === 'Escape' && onDone()}
-      className="flex h-162 flex-col justify-between rounded-card border-2 border-orange px-30 pt-28 pb-24 shadow-glow"
+      className="flex min-h-162 flex-col justify-between gap-16 rounded-card border-2 border-orange px-30 pt-28 pb-24 shadow-glow"
     >
       <label className="flex flex-col gap-8">
         <span className="text-caption text-subtle">New class name</span>
@@ -51,6 +55,21 @@ function NewClassForm({ onDone }: { onDone: () => void }) {
           placeholder="e.g. Grade 10 – Robotics"
           className="border-b border-muted bg-transparent pb-6 text-heading text-ink outline-none placeholder:text-muted focus:border-orange"
         />
+      </label>
+      <label className="flex flex-col gap-8">
+        <span className="text-caption text-subtle">Subject</span>
+        <input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          list="class-subjects"
+          placeholder="e.g. Robotics"
+          className="border-b border-muted bg-transparent pb-6 text-body text-ink outline-none placeholder:text-muted focus:border-orange"
+        />
+        <datalist id="class-subjects">
+          {subjects.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
       </label>
       <div className="flex items-center gap-14">
         <PillButton type="submit" disabled={!name.trim() || create.isPending} className="disabled:opacity-50">
@@ -95,7 +114,12 @@ export function Classes() {
         </div>
       ) : (
         <div className="mt-23 grid min-h-0 flex-1 auto-rows-min grid-cols-3 gap-x-37 gap-y-26 overflow-y-auto pb-40">
-          {creating && <NewClassForm onDone={() => setCreating(false)} />}
+          {creating && (
+            <NewClassForm
+              subjects={[...new Set(classes.data.map((c) => c.subject).filter(Boolean))].sort()}
+              onDone={() => setCreating(false)}
+            />
+          )}
           {classes.data.map((c) => (
             <ClassCard key={c.id} cls={c} />
           ))}

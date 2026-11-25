@@ -20,7 +20,7 @@ import { starVariant, type StarColor, type StarVariant } from '../lib/stars'
 /*
  * Each completed module becomes one star. Its look comes from the star's
  * progression ladder (see lib/mastery.ts):
- *   untested       → white, base size (doesn't fade or resize)
+ *   untested       → white, just under the base size (WHITE_SIZE)
  *   Recall tier    → colour: Perfect pink · Pass yellow · Fail indigo
  *   Application    → size:   Perfect 2× · Pass 1.5× · Fail 1× the base star
  *

@@ -5,7 +5,7 @@ import type { StarColor } from './stars'
  *
  *   Tiers:        Perfect 90–100% · Pass 50–89% · Fail below 50%
  *   Untested:     knowledge from a completed module that hasn't gone through the
- *                 ladder yet → a white star at the base size (doesn't fade or resize)
+ *                 ladder yet → a white star, just under the base size (WHITE_SIZE)
  *   Recall      → colour:  Perfect pink · Pass yellow · Fail indigo
  *   Application → size:    Perfect 64 · Pass 48 · Fail 32 (sample px, so 2 : 1.5 : 1)
  *
@@ -17,6 +17,8 @@ export type Tier = 'perfect' | 'pass' | 'fail'
 
 /** Orb diameter (frame px) of the smallest star: Application "Fail", and every untested star. */
 export const BASE_SIZE = 38
+/** Orb diameter (frame px) of a white (untested) star: follows BASE_SIZE, 2 px smaller (38 → 36). */
+export const WHITE_SIZE = BASE_SIZE - 2
 
 const SAMPLE = { perfect: 64, pass: 48, fail: 32 } as const
 const scale = BASE_SIZE / SAMPLE.fail
@@ -51,7 +53,7 @@ export function starLook({ recall, application }: StageScores): StarLook {
   const a = application === null ? null : tierOf(application)
   return {
     color: r ? RECALL_COLOR[r] : 'white',
-    size: a ? APPLICATION_SIZE[a] : BASE_SIZE,
+    size: a ? APPLICATION_SIZE[a] : r ? BASE_SIZE : WHITE_SIZE,
     recall: r,
     application: a,
   }

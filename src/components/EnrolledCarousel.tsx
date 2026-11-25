@@ -23,7 +23,7 @@ function CardMenu({ module, onDark }: { module: Module; onDark: boolean }) {
   }
 
   return (
-    <div className="absolute top-12 right-8 z-10">
+    <div className="absolute top-25 right-8 z-10">
       <button
         type="button"
         aria-label={`Options for ${module.title}`}

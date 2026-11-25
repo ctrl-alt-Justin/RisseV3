@@ -9,6 +9,7 @@ import {
   useAssignableModules,
   useAssignModule,
   useClassDetail,
+  useClasses,
   useDeleteClass,
   useRemoveStudent,
   useUnassignModule,
@@ -24,19 +25,20 @@ function ClassTitle({ detail }: { detail: Detail }) {
   const save = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    update.mutate({ name: name.trim() }, { onSuccess: () => setEditing(false) })
+    setEditing(false)
+    if (name.trim() !== detail.cls.name) update.mutate({ name: name.trim() })
   }
 
   if (editing)
     return (
-      <form onSubmit={save} className="flex items-center gap-14">
+      <form onSubmit={save} className="flex h-50 items-center gap-14">
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
           aria-label="Class name"
-          className="w-700 border-b-2 border-orange bg-transparent font-display text-display leading-none text-ink outline-none"
+          className="h-50 w-700 border-b-2 border-orange bg-transparent p-0 font-display text-display leading-none text-ink outline-none"
         />
         <PillButton type="submit" disabled={update.isPending}>
           Save
@@ -45,7 +47,7 @@ function ClassTitle({ detail }: { detail: Detail }) {
     )
 
   return (
-    <div className="flex min-w-0 items-center gap-12">
+    <div className="flex h-50 min-w-0 items-center gap-12">
       <h1 className="truncate font-display text-display leading-none font-normal text-ink">{detail.cls.name}</h1>
       <button
         type="button"
@@ -60,6 +62,41 @@ function ClassTitle({ detail }: { detail: Detail }) {
         <Pencil className="size-20" />
       </button>
     </div>
+  )
+}
+
+/** The class's subject: its region in Your Space. Saves on Enter or when the field loses focus. */
+function SubjectField({ detail }: { detail: Detail }) {
+  const update = useUpdateClass(detail.cls.id)
+  const classes = useClasses()
+  const [value, setValue] = useState(detail.cls.subject)
+  const subjects = [...new Set((classes.data ?? []).map((c) => c.subject).filter(Boolean))].sort()
+  const save = () => {
+    if (value.trim() !== detail.cls.subject) update.mutate({ subject: value.trim() })
+  }
+  return (
+    <label className="flex h-41 items-center gap-12 text-body text-subtle">
+      Subject
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setValue(detail.cls.subject)
+        }}
+        list="class-subjects"
+        placeholder="Add a subject (e.g. Robotics)"
+        className="h-full w-360 rounded-full border border-muted/70 bg-transparent px-16 text-body text-ink outline-none placeholder:text-muted focus:border-orange"
+      />
+      <datalist id="class-subjects">
+        {subjects.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
+      {update.isPending && <span className="text-caption">Saving…</span>}
+      {update.error && <span className="text-caption text-flame">{update.error.message}</span>}
+    </label>
   )
 }
 
@@ -80,7 +117,7 @@ function AddStudentForm({ classId }: { classId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-16 ml-28">
+    <form onSubmit={submit} className="mt-20 ml-28">
       <div className="flex items-center gap-12">
         <label className="flex h-49 w-500 items-center gap-10 rounded-full border border-muted bg-white px-18 focus-within:border-orange focus-within:ring-2 focus-within:ring-orange/20">
           <UserPlus className="size-20 shrink-0 text-muted" aria-hidden />
@@ -288,8 +325,12 @@ export function ClassDetail() {
         </div>
       ) : (
         <>
-          <header className="flex h-150 items-start justify-between pt-63 pl-10">
-            <ClassTitle key={detail.data.cls.name} detail={detail.data} />
+          {/* Title (same spot as other pages), then the subject, then breathing room before Students */}
+          <header className="flex shrink-0 items-start justify-between gap-24 pt-63 pb-36 pl-10">
+            <div className="flex min-w-0 flex-col gap-22">
+              <ClassTitle key={detail.data.cls.name} detail={detail.data} />
+              <SubjectField key={detail.data.cls.subject} detail={detail.data} />
+            </div>
             <button
               type="button"
               onClick={() => {
