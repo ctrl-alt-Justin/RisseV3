@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import homeActive from '../assets/figma/nav-home.svg'
 import homeIcon from '../assets/figma/nav-home-outline.svg'
 import modulesActive from '../assets/figma/nav-modules-active.svg'
@@ -26,6 +26,7 @@ const STUDENT_NAV: NavItem[] = [
 
 // Mentors: the "teacher at a board" icon for Classes, the book for Library.
 const MENTOR_NAV: NavItem[] = [
+  { to: '/', label: 'Home', icon: homeIcon, activeIcon: homeActive, end: true },
   { to: '/classes', label: 'Classes', icon: modulesIcon, activeIcon: modulesActive },
   { to: '/library', label: 'Library', icon: notebooksIcon, activeIcon: notebooksActive },
   { to: '/profile', label: 'Profile', icon: profileIcon, activeIcon: profileActive },
@@ -49,6 +50,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const profile = useProfile()
   const navItems = profile.data?.role === 'mentor' ? MENTOR_NAV : profile.data ? STUDENT_NAV : []
   const navigate = useNavigate()
+  const inRecall = useLocation().pathname.startsWith('/practice')
   const [menuOpen, setMenuOpen] = useState(false)
   const textFade = collapsed
     ? 'pointer-events-none opacity-0 duration-100'
@@ -93,6 +95,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </button>
       </div>
 
+      {/* Practice (the star's progression ladder) belongs to Your Space, so Home stays highlighted there. */}
       <nav className={`flex flex-col gap-2 transition-[margin] ${SIDEBAR_MOTION} ${collapsed ? 'ml-6' : 'ml-11'}`}>
         {navItems.map((item) => (
           <NavLink
@@ -101,13 +104,18 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             end={item.end ?? false}
             aria-label={item.label}
             title={collapsed ? item.label : undefined}
-            className={({ isActive }) =>
+            className={({ isActive: routeActive }) => {
+              const isActive = routeActive || (item.to === '/' && inRecall)
+              return (
               `flex h-60 items-center overflow-hidden transition-[width,padding,border-radius,background-color,box-shadow] ${SIDEBAR_MOTION} ${
                 collapsed ? 'w-60 rounded-[3rem] pl-17.5' : 'w-269 rounded-l-nav rounded-r-none pl-42'
               } ${isActive ? 'bg-flame shadow-glow' : 'hover:bg-flame/40'}`
-            }
+              )
+            }}
           >
-            {({ isActive }) => (
+            {({ isActive: routeActive }) => {
+              const isActive = routeActive || (item.to === '/' && inRecall)
+              return (
               <>
                 <span className="flex w-25 shrink-0 justify-center">
                   <img src={isActive ? item.activeIcon : item.icon} alt="" className="h-25 w-auto" />
@@ -119,7 +127,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
                   {item.label}
                 </span>
               </>
-            )}
+              )
+            }}
           </NavLink>
         ))}
       </nav>

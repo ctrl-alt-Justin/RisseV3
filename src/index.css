@@ -59,6 +59,13 @@
   --shadow-card: 0 0.1rem 0.7rem 0 rgb(0 0 0 / 0.25);
 }
 
+@keyframes recall-pop {
+  from {
+    opacity: 0;
+    transform: translateY(1.2rem) scale(0.97);
+  }
+}
+
 @layer base {
   html {
     font-size: max(5px, min(100vw / 192, 100vh / 108) * var(--ui-scale));
@@ -166,6 +173,15 @@
   .rich-text img.ProseMirror-selectednode {
     outline: 0.3rem solid var(--color-orange);
   }
+  /* Images that wrap text float; keep them inside the text box. */
+  .rich-text::after {
+    content: '';
+    display: block;
+    clear: both;
+  }
+  .rich-text .rt-image[data-wrap] + * {
+    margin-top: 0;
+  }
   .rich-text table {
     border-collapse: collapse;
     width: 100%;
@@ -209,5 +225,43 @@
     float: left;
     height: 0;
     pointer-events: none;
+  }
+}
+
+/* ───────────── Lesson reading view (MODULES_1 / MODULES_2) ───────────── */
+@layer components {
+  .lesson-prose .rich-text {
+    font-size: 2.1rem;
+    line-height: 1.7;
+  }
+  .lesson-prose.is-compact .rich-text {
+    font-size: 1.85rem;
+    line-height: 1.65;
+  }
+  .lesson-prose .rich-text > * + * {
+    margin-top: 1.1em;
+  }
+  /* Tables read as clean columns: bold headings, orange first column, no grid lines. */
+  .lesson-prose .rich-text table {
+    table-layout: auto;
+    width: auto;
+    max-width: 100%;
+  }
+  .lesson-prose .rich-text td,
+  .lesson-prose .rich-text th {
+    border: none;
+    padding: 0.45em 2.4em 0.45em 0;
+    background: none;
+  }
+  .lesson-prose .rich-text th {
+    font-weight: 700;
+    padding-bottom: 0.7em;
+  }
+  .lesson-prose .rich-text tr > td:first-child {
+    color: var(--color-orange);
+  }
+  .lesson-prose .rich-text td p,
+  .lesson-prose .rich-text th p {
+    margin: 0;
   }
 }

@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Circle } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import checkCircle from '../assets/figma/icon-check-circle.svg'
 import kebabIcon from '../assets/figma/icon-kebab.svg'
@@ -8,9 +8,9 @@ import backIcon from '../assets/figma/lg-back.svg'
 import { LessonGraph, ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
 import { ErrorState, IconButton, LoadingState } from '../components/ui'
-import { useModuleDetail, type ModuleDetail } from '../data/learn'
+import { useModuleDetail, useModulePrerequisites, type ModuleDetail } from '../data/learn'
 import { useBadges, useFavorites, useToggleFavorite } from '../data/queries'
-import { BADGE_ART } from '../lib/badges'
+import { badgeArt, EARNED_TIER, LOCKED_TIER } from '../lib/badges'
 
 const TAG_COLORS = { Beginner: 'bg-gold', Intermediate: 'bg-pink', Advanced: 'bg-indigo' } as const
 
@@ -40,21 +40,23 @@ function StatusLine({ detail, moduleId }: { detail: ModuleDetail; moduleId: stri
 function InfoCard({ detail }: { detail: ModuleDetail }) {
   const badges = useBadges()
   const { module } = detail
+  const prereqs = useModulePrerequisites(module.id)
   const badge = badges.data?.find((b) => b.id === module.badge_id)
-  const art = badge ? (BADGE_ART[badge.id] ?? badge.image_url) : null
+  const earned = !!detail.enrollment?.completed_at
+  const art = badge ? (badgeArt(badge.id, earned ? EARNED_TIER : LOCKED_TIER) ?? badge.image_url) : null
   const skills = module.skills
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
 
   return (
-    <aside className="relative h-690 w-692 shrink-0">
+    <aside className="relative h-690 w-600 shrink-0">
       {/* Soft gold glow frame */}
       <div className="absolute inset-0 rounded-[6.1rem] bg-gold/15 shadow-[0_0_4rem_1rem_rgb(247_184_1/0.25)]" aria-hidden />
       {/* Cover */}
-      <div className="absolute top-21 left-22 h-231 w-649 rounded-panel bg-muted" aria-hidden />
+      <div className="absolute top-21 left-22 h-231 w-557 rounded-panel bg-muted" aria-hidden />
       {/* Body */}
-      <div className="absolute top-129 left-22 flex h-540 w-649 flex-col rounded-panel bg-paper px-33 pt-42 pb-32">
+      <div className="absolute top-129 left-22 flex h-540 w-557 flex-col rounded-panel bg-paper px-33 pt-42 pb-32">
         <section className="min-h-0 shrink">
           <h2 className="text-body leading-[1.2] font-bold text-orange">Why This Matters</h2>
           <div className="mt-20 max-h-110 overflow-y-auto text-[2rem] leading-[1.2] text-ink [&_.rich-text]:text-[2rem] [&_.rich-text]:leading-[1.3]">
@@ -81,13 +83,34 @@ function InfoCard({ detail }: { detail: ModuleDetail }) {
           )}
         </section>
 
-        <div className="mt-auto grid grid-cols-[22.7rem_1fr] gap-x-25">
+        <div className="mt-auto grid grid-cols-[19rem_1fr] gap-x-22">
           <section>
             <h2 className="text-body leading-[1.2] font-bold text-orange">Prerequisites</h2>
-            <p className="mt-24 ml-17 flex items-center gap-10 text-[1.5rem] text-ink">
-              <img src={checkCircle} alt="" className="size-20" /> None
-            </p>
-            <p className="mt-14 ml-15 w-142 text-[1.2rem] leading-[1.25] text-muted">No earlier module is required to start.</p>
+            {prereqs.data?.length ? (
+              <ul className="mt-18 ml-15 flex max-h-120 flex-col gap-8 overflow-y-auto">
+                {prereqs.data.map((m) => (
+                  <li key={m.id} className="flex items-start gap-10 text-[1.5rem] leading-[1.25] text-ink">
+                    {m.done ? (
+                      <img src={checkCircle} alt="Done" className="mt-1 size-20 shrink-0" />
+                    ) : (
+                      <Circle className="mt-1 size-20 shrink-0 text-muted" aria-label="Not done yet" />
+                    )}
+                    <Link to={`/modules/${m.id}`} className="hover:text-flame">
+                      {m.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <p className="mt-24 ml-17 flex items-center gap-10 text-[1.5rem] text-ink">
+                  <img src={checkCircle} alt="" className="size-20" /> None
+                </p>
+                <p className="mt-14 ml-15 w-142 text-[1.2rem] leading-[1.25] text-muted">
+                  No earlier module is required to start.
+                </p>
+              </>
+            )}
           </section>
           <section>
             <h2 className="text-body leading-[1.2] font-bold text-orange">Module Badge</h2>
@@ -95,7 +118,11 @@ function InfoCard({ detail }: { detail: ModuleDetail }) {
               <div className="mt-16 flex items-center gap-16">
                 <div className="relative h-99 w-95 shrink-0 overflow-hidden">
                   {art ? (
-                    <img src={art} alt="" className="absolute top-[-13.5%] left-[-13.22%] h-[127%] w-[126.43%] max-w-none" />
+                    <img
+                      src={art}
+                      alt={earned ? 'Badge earned' : 'Badge not earned yet'}
+                      className="absolute inset-0 size-full object-contain"
+                    />
                   ) : (
                     <div className="absolute inset-12 rounded-control bg-placeholder" />
                   )}
@@ -176,7 +203,7 @@ export function ModuleOverview() {
           </div>
 
           {/* Lesson orbs */}
-          <section aria-label="Lessons" className="absolute top-300 left-34 h-560 w-667">
+          <section aria-label="Lessons" className="absolute top-270 right-600 left-0 h-640">
             {detail.data.lessons.length ? (
               <LessonGraph
                 lessons={detail.data.lessons}
@@ -193,7 +220,7 @@ export function ModuleOverview() {
           </section>
 
           {/* Info card */}
-          <div className="absolute top-229 left-739">
+          <div className="absolute top-229 -right-40">
             <InfoCard detail={detail.data} />
           </div>
         </>

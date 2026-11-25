@@ -1,88 +1,89 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Lock, Sparkles } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { CheckCircle2, ChevronLeft, ChevronRight, Circle, EllipsisVertical, Lock, Sparkles, Star } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import attachIcon from '../assets/figma/icon-attach.svg'
-import sendIcon from '../assets/figma/icon-send.svg'
-import backIcon from '../assets/figma/lg-back.svg'
+import mascot from '../assets/figma/mascot.webp'
 import { ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
-import { ErrorState, IconButton, LoadingState, PillButton } from '../components/ui'
-import { useCompleteLesson, useModuleDetail, useOpenLesson } from '../data/learn'
-import { useCreateLog, useProfile } from '../data/queries'
-import { firstName } from '../lib/format'
+import { RisseChat } from '../components/RisseChat'
+import { ErrorState, LoadingState, PillButton } from '../components/ui'
+import { useCompleteLesson, useModuleDetail, useOpenLesson, type ModuleDetail } from '../data/learn'
+import { useFavorites, useToggleFavorite } from '../data/queries'
+
+/*
+ * A lesson (MODULES_1): one white panel in a soft gold frame — back, "Module",
+ * the lesson title, topic tag + module name, favourite / lessons menu, then the
+ * lesson content. Risse sits in the panel's corner; clicking it opens the chat
+ * (MODULES_2): the panel slides right and the chat fills the left column.
+ */
 
 const TAG_COLORS = { Beginner: 'bg-gold', Intermediate: 'bg-pink', Advanced: 'bg-indigo' } as const
 
-/** Right-hand Risse panel (MODULES_3). Questions are saved to the student's Logs. */
-function RissePanel({ lessonTitle }: { lessonTitle: string }) {
-  const profile = useProfile()
-  const createLog = useCreateLog()
-  const [question, setQuestion] = useState('')
-  const [notice, setNotice] = useState<string | null>(null)
-  const name = firstName(profile.data?.full_name)
+/** Frame offsets (design px) from the main content box: closed = Module_1, open = Module_2. */
+const FRAME = { closed: -46, open: 489, right: -43 }
 
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault()
-    const text = question.trim()
-    if (!text) return
-    createLog.mutate(
-      { question: text, projectId: null },
-      {
-        onSuccess: () => {
-          setQuestion('')
-          setNotice('Saved to your Logs. Your mentor and Risse can pick it up from there.')
-        },
-        onError: (err) => setNotice(`Couldn’t save: ${err.message}`),
-      },
-    )
-  }
-
+function LessonsMenu({ data, currentId, moduleId }: { data: ModuleDetail; currentId: string; moduleId: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
   return (
-    <aside className="flex h-full w-530 shrink-0 flex-col rounded-panel bg-white/90 p-28 shadow-[0_0_3rem_rgb(247_184_1/0.25)]">
-      <div className="min-h-0 flex-1 overflow-y-auto pr-8 text-body leading-[1.45] text-ink">
-        <p>Welcome back{name ? `, ${name}` : ''}! 👋</p>
-        <p className="mt-18">
-          You’re on <strong>{lessonTitle}</strong>. Read it through, try things out, then mark it complete to unlock what
-          comes next.
-        </p>
-        <p className="mt-18">Stuck on something? Ask below — your question is saved to your Logs so you can come back to it.</p>
-        {notice && (
-          <p role="status" className="mt-18 rounded-control bg-[#fdebc7] px-16 py-12 text-caption text-ink">
-            {notice}
-          </p>
-        )}
-      </div>
-      <form
-        onSubmit={submit}
-        className="relative mt-16 h-124 shrink-0 rounded-panel border-[0.15rem] border-paper bg-linear-to-b from-paper from-[14.61%] to-[#fdebc7] shadow-[0_0_1rem_rgb(0_0_0/0.15)]"
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label="Lessons in this module"
+        title="Lessons"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex size-44 items-center justify-center rounded-full text-ink hover:bg-chip/60"
       >
-        <label htmlFor="lesson-ask" className="sr-only">
-          Ask Risse
-        </label>
-        <textarea
-          id="lesson-ask"
-          rows={1}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              submit()
-            }
-          }}
-          placeholder="Ask Risse"
-          className="absolute inset-x-0 top-0 h-70 resize-none bg-transparent px-28 pt-22 text-body text-ink caret-orange outline-none placeholder:text-muted"
-        />
-        <IconButton icon={attachIcon} label="Attach file" className="absolute right-62 bottom-8" />
-        <IconButton
-          icon={sendIcon}
-          label="Send"
-          type="submit"
-          disabled={!question.trim() || createLog.isPending}
-          className="absolute right-14 bottom-8 disabled:opacity-40"
-        />
-      </form>
-    </aside>
+        <EllipsisVertical className="size-24" />
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-20 mt-6 w-340 rounded-control bg-white py-8 shadow-card">
+          <Link to={`/modules/${moduleId}`} className="block px-18 py-8 text-caption text-subtle hover:bg-chip/50 hover:text-ink">
+            Module overview
+          </Link>
+          <div className="my-4 h-px bg-chip" />
+          <ol className="max-h-420 overflow-y-auto">
+            {data.lessons.map((l, i) => {
+              const st = data.status.get(l.id)
+              return (
+                <li key={l.id}>
+                  <Link
+                    to={`/modules/${moduleId}/lessons/${l.id}`}
+                    onClick={() => setOpen(false)}
+                    aria-current={l.id === currentId ? 'page' : undefined}
+                    className={`flex items-center gap-10 px-18 py-8 text-caption hover:bg-chip/50 ${
+                      l.id === currentId ? 'font-bold text-flame' : 'text-ink'
+                    }`}
+                  >
+                    {st === 'done' ? (
+                      <CheckCircle2 className="size-16 shrink-0 text-orange" />
+                    ) : st === 'locked' ? (
+                      <Lock className="size-16 shrink-0 text-muted" />
+                    ) : (
+                      <Circle className="size-16 shrink-0 text-muted" />
+                    )}
+                    <span className="truncate">
+                      {i + 1}. {l.title}
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -92,8 +93,18 @@ export function LessonView() {
   const detail = useModuleDetail(moduleId)
   const openLesson = useOpenLesson(moduleId)
   const complete = useCompleteLesson(moduleId)
+  const favorites = useFavorites()
+  const toggleFavorite = useToggleFavorite()
+  const favorite = !!favorites.data?.some((f) => f.module_id === moduleId)
   const [celebrate, setCelebrate] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatWide, setChatWide] = useState(false)
+  const closeChat = useCallback(() => {
+    setChatOpen(false)
+    setChatWide(false)
+  }, [])
   const opened = useRef<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const data = detail.data
   const index = data?.lessons.findIndex((l) => l.id === lessonId) ?? -1
@@ -110,122 +121,197 @@ export function LessonView() {
     }
   }, [lesson, status, openLesson])
 
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [lessonId])
+
   const markComplete = () => {
     if (!lesson || !data) return
     const willFinish = data.completed.size + 1 === data.lessons.length
     complete.mutate(lesson.id, { onSuccess: () => willFinish && setCelebrate(true) })
   }
 
+  const go = (id: string) => navigate(`/modules/${moduleId}/lessons/${id}`)
+  const tag = data?.module.topics?.[0] || data?.module.topic || data?.module.level
+
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative h-full">
       <ModuleBackdrop />
-      <IconButton
-        icon={backIcon}
-        label="Back to module"
-        onClick={() => navigate(`/modules/${moduleId}`)}
-        className="absolute top-92 -left-22 rotate-90"
-      />
 
-      {detail.isPending ? (
-        <div className="pt-150">
-          <LoadingState />
-        </div>
-      ) : detail.error ? (
-        <div className="pt-150">
-          <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
-        </div>
-      ) : !data || !lesson ? (
-        <div className="pt-150">
-          <ErrorState error={new Error('This lesson isn’t available.')} />
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 gap-40 pt-36 pb-36">
-          {/* Lesson */}
-          <div className="flex min-w-0 flex-1 flex-col pl-34">
-            <header className="shrink-0">
-              <p className="text-body leading-[1.2] font-bold text-orange">
-                Lesson {index + 1} of {data.lessons.length}
-              </p>
-              <h1 className="mt-14 text-[4.045rem] leading-[1.2] font-bold text-ink">{lesson.title}</h1>
-              <div className="mt-12 flex items-center gap-17">
-                <span
-                  className={`inline-flex h-19 items-center rounded-full px-10 text-tiny text-paper ${TAG_COLORS[data.module.level]}`}
-                >
-                  {data.module.topic || data.module.level}
-                </span>
-                <Link to={`/modules/${moduleId}`} className="text-body text-muted hover:text-flame">
-                  {data.module.title}
-                </Link>
-              </div>
-            </header>
-
-            <div className="mt-28 min-h-0 flex-1 overflow-y-auto pr-24">
-              {status === 'locked' ? (
-                <div className="mt-20 flex max-w-760 flex-col gap-16 rounded-card border border-dashed border-muted bg-white/70 p-32">
-                  <p className="flex items-center gap-10 text-heading text-ink">
-                    <Lock className="size-24 text-muted" /> This lesson is locked
-                  </p>
-                  <p className="text-body text-subtle">Finish these lessons first:</p>
-                  <ul className="flex flex-col gap-8">
-                    {data.prerequisites
-                      .filter((p) => p.lesson_id === lesson.id && !data.completed.has(p.requires_id))
-                      .map((p) => {
-                        const req = data.lessons.find((l) => l.id === p.requires_id)
-                        return req ? (
-                          <li key={req.id}>
-                            <Link to={`/modules/${moduleId}/lessons/${req.id}`} className="text-body text-orange hover:underline">
-                              {req.title} →
-                            </Link>
-                          </li>
-                        ) : null
-                      })}
-                  </ul>
-                </div>
-              ) : lesson.content ? (
-                <RichTextView key={lesson.id} value={lesson.content} />
-              ) : (
-                <p className="text-body text-muted">Your mentor hasn’t written this lesson yet.</p>
-              )}
-            </div>
-
-            {/* Lesson navigation + completion */}
-            <footer className="mt-20 flex shrink-0 items-center justify-between border-t border-chip pt-20 pr-24">
-              <button
-                type="button"
-                disabled={!prev}
-                onClick={() => prev && navigate(`/modules/${moduleId}/lessons/${prev.id}`)}
-                className="flex items-center gap-6 rounded-full px-14 py-8 text-body text-subtle hover:bg-chip/60 hover:text-ink disabled:invisible"
-              >
-                <ChevronLeft className="size-20" /> {prev?.title ?? 'Previous'}
-              </button>
-
-              {status === 'done' ? (
-                <span className="flex items-center gap-8 text-body text-orange">
-                  <CheckCircle2 className="size-22" /> Completed
-                </span>
-              ) : status === 'available' ? (
-                <PillButton onClick={markComplete} disabled={complete.isPending} className="h-49 px-28 disabled:opacity-60">
-                  {complete.isPending ? 'Saving…' : 'Mark as complete'}
-                </PillButton>
-              ) : (
-                <span />
-              )}
-
-              <button
-                type="button"
-                disabled={!next}
-                onClick={() => next && navigate(`/modules/${moduleId}/lessons/${next.id}`)}
-                className="flex items-center gap-6 rounded-full px-14 py-8 text-body text-subtle hover:bg-chip/60 hover:text-ink disabled:invisible"
-              >
-                {next?.title ?? 'Next'} <ChevronRight className="size-20" />
-              </button>
-            </footer>
-            {complete.error && <p className="mt-8 text-caption text-flame">{complete.error.message}</p>}
-          </div>
-
-          <RissePanel lessonTitle={lesson.title} />
+      {/* MODULES_2: chat column, left of the lesson */}
+      {chatOpen && lesson && (
+        <div
+          className={`absolute top-0 bottom-36 -left-29 z-10 motion-safe:animate-[recall-pop_200ms_ease-out] ${
+            chatWide ? 'right-0' : 'w-495'
+          }`}
+        >
+          <RisseChat
+            key={lesson.id}
+            lessonId={lesson.id}
+            lessonTitle={lesson.title}
+            expanded={chatWide}
+            onToggleExpand={() => setChatWide((w) => !w)}
+            onClose={closeChat}
+          />
         </div>
       )}
+
+      {/* The lesson panel (soft gold frame + white card) */}
+      <div
+        aria-hidden={chatWide}
+        className={`absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,opacity] duration-500 ease-out ${
+          chatWide ? 'pointer-events-none opacity-0' : 'opacity-100'
+        }`}
+        style={{ left: `${(chatOpen ? FRAME.open : FRAME.closed) / 10}rem`, right: `${FRAME.right / 10}rem` }}
+      >
+        <div className="relative flex h-full flex-col overflow-hidden rounded-[4rem] bg-[#fcfcfc]">
+          {detail.isPending ? (
+            <div className="px-86 pt-150">
+              <LoadingState />
+            </div>
+          ) : detail.error ? (
+            <div className="px-86 pt-150">
+              <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
+            </div>
+          ) : !data || !lesson ? (
+            <div className="px-86 pt-150">
+              <ErrorState error={new Error('This lesson isn’t available.')} />
+            </div>
+          ) : (
+            <>
+              {/* Header */}
+              <header className="relative shrink-0 pt-34 pr-40 pl-86">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/modules/${moduleId}`)}
+                  aria-label="Back to module"
+                  title="Back to module"
+                  className="absolute top-62 left-34 flex size-40 items-center justify-center rounded-full text-subtle hover:bg-chip/60 hover:text-ink"
+                >
+                  <ChevronLeft className="size-28" />
+                </button>
+                <div className="flex items-start gap-20">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-caption leading-[1.2] font-bold text-orange">Module</p>
+                    <h1 className="mt-6 truncate text-[4.2rem] leading-[1.2] font-bold text-ink">{lesson.title}</h1>
+                    <div className="mt-6 flex items-center gap-14">
+                      <span
+                        className={`inline-flex h-19 max-w-260 items-center truncate rounded-full px-10 text-tiny leading-none text-paper ${
+                          TAG_COLORS[data.module.level]
+                        }`}
+                      >
+                        {tag}
+                      </span>
+                      <Link to={`/modules/${moduleId}`} className="truncate text-caption text-subtle hover:text-flame">
+                        {data.module.title}
+                      </Link>
+                    </div>
+                  </div>
+                  <div className="mt-30 flex shrink-0 items-center gap-6">
+                    <button
+                      type="button"
+                      aria-label={favorite ? 'Remove module from favorites' : 'Add module to favorites'}
+                      aria-pressed={favorite}
+                      title={favorite ? 'Favorited' : 'Favorite'}
+                      disabled={toggleFavorite.isPending}
+                      onClick={() => toggleFavorite.mutate({ moduleId, favorite: !favorite })}
+                      className="flex size-44 items-center justify-center rounded-full text-ink hover:bg-chip/60"
+                    >
+                      <Star className={`size-24 ${favorite ? 'fill-gold text-gold' : ''}`} strokeWidth={2} />
+                    </button>
+                    <LessonsMenu data={data} currentId={lesson.id} moduleId={moduleId} />
+                  </div>
+                </div>
+              </header>
+
+              {/* Content */}
+              <div
+                ref={scrollRef}
+                className={`lesson-prose min-h-0 flex-1 overflow-y-auto pt-56 pl-86 ${chatOpen ? 'is-compact pr-60 pb-60' : 'pr-90 pb-180'}`}
+              >
+                {status === 'locked' ? (
+                  <div className="flex max-w-760 flex-col gap-16 rounded-card border border-dashed border-muted p-32">
+                    <p className="flex items-center gap-10 text-heading text-ink">
+                      <Lock className="size-24 text-muted" /> This lesson is locked
+                    </p>
+                    <p className="text-body text-subtle">Finish these lessons first:</p>
+                    <ul className="flex flex-col gap-8">
+                      {data.prerequisites
+                        .filter((p) => p.lesson_id === lesson.id && !data.completed.has(p.requires_id))
+                        .map((p) => {
+                          const req = data.lessons.find((l) => l.id === p.requires_id)
+                          return req ? (
+                            <li key={req.id}>
+                              <Link to={`/modules/${moduleId}/lessons/${req.id}`} className="text-body text-orange hover:underline">
+                                {req.title} →
+                              </Link>
+                            </li>
+                          ) : null
+                        })}
+                    </ul>
+                  </div>
+                ) : lesson.content ? (
+                  <RichTextView key={lesson.id} value={lesson.content} />
+                ) : (
+                  <p className="text-body text-muted">Your mentor hasn’t written this lesson yet.</p>
+                )}
+
+                {/* Lesson navigation + completion, at the end of the lesson */}
+                <footer className="mt-56 flex items-center justify-between gap-16 border-t border-chip pt-24">
+                  <button
+                    type="button"
+                    disabled={!prev}
+                    onClick={() => prev && go(prev.id)}
+                    className="flex min-w-0 items-center gap-6 rounded-full px-14 py-8 text-caption text-subtle hover:bg-chip/60 hover:text-ink disabled:invisible"
+                  >
+                    <ChevronLeft className="size-18 shrink-0" /> <span className="truncate">{prev?.title ?? 'Previous'}</span>
+                  </button>
+                  <span className="flex shrink-0 items-center gap-14">
+                    <span className="text-caption text-muted">
+                      Lesson {index + 1} of {data.lessons.length}
+                    </span>
+                    {status === 'done' ? (
+                      <span className="flex items-center gap-8 text-body text-orange">
+                        <CheckCircle2 className="size-22" /> Completed
+                      </span>
+                    ) : status === 'available' ? (
+                      <PillButton onClick={markComplete} disabled={complete.isPending} className="h-44 px-24 disabled:opacity-60">
+                        {complete.isPending ? 'Saving…' : 'Mark as complete'}
+                      </PillButton>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!next}
+                    onClick={() => next && go(next.id)}
+                    className="flex min-w-0 items-center gap-6 rounded-full px-14 py-8 text-caption text-subtle hover:bg-chip/60 hover:text-ink disabled:invisible"
+                  >
+                    <span className="truncate">{next?.title ?? 'Next'}</span> <ChevronRight className="size-18 shrink-0" />
+                  </button>
+                </footer>
+                {complete.error && <p className="mt-8 text-caption text-flame">{complete.error.message}</p>}
+              </div>
+
+              {/* Risse, in the panel's corner (MODULES_1) */}
+              {!chatOpen && (
+                <button
+                  type="button"
+                  aria-label="Chat with Risse"
+                  title="Chat with Risse"
+                  onClick={() => setChatOpen(true)}
+                  className="group absolute right-70 bottom-40 size-122 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange"
+                >
+                  <img
+                    src={mascot}
+                    alt=""
+                    className="size-full transition-[transform,filter] duration-200 ease-out group-hover:scale-110 group-hover:drop-shadow-[0_0.8rem_1.2rem_rgb(0_0_0/0.35)] group-focus-visible:scale-110"
+                  />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
 
       {/* Module finished → star earned */}
       {celebrate && data && (
@@ -236,8 +322,8 @@ export function LessonView() {
               You earned a star!
             </h2>
             <p className="mt-12 text-body text-subtle">
-              You finished <strong className="text-ink">{data.module.title}</strong>. A new star now shines in Your Space —
-              it’s yours to keep.
+              You finished <strong className="text-ink">{data.module.title}</strong>. A new white star now shines in Your
+              Space. Tap it to take Recall and give it color, then Application to help it grow.
             </p>
             <div className="mt-28 flex items-center justify-center gap-16">
               <PillButton autoFocus onClick={() => navigate('/')} className="h-49 px-28">

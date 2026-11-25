@@ -1,116 +1,71 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import bg from '../assets/bg.webp'
 import accountIcon from '../assets/figma/icon-account.svg'
 import bellIcon from '../assets/figma/icon-bell.svg'
 import searchIcon from '../assets/figma/icon-search.svg'
 import mascot from '../assets/figma/mascot.webp'
-import bmsCoreLg from '../assets/figma/star-bms-core-lg.svg'
-import bmsCoreSm from '../assets/figma/star-bms-core-sm.svg'
-import bmsHaloLg from '../assets/figma/star-bms-halo-lg.svg'
-import bmsHaloSm from '../assets/figma/star-bms-halo-sm.svg'
-import msCoreSm from '../assets/figma/star-ms-core-sm.svg'
-import msHaloSm from '../assets/figma/star-ms-halo-sm.svg'
-import rgCoreLg from '../assets/figma/star-rg-core-lg.svg'
-import rgCoreSm from '../assets/figma/star-rg-core-sm.svg'
-import rgHaloLg from '../assets/figma/star-rg-halo-lg.svg'
-import rgHaloSm from '../assets/figma/star-rg-halo-sm.svg'
 import { SIDEBAR_MOTION } from '../components/motion'
+import { RecallPopup } from '../components/RecallPopup'
+import { StarArt } from '../components/StarArt'
 import { IconButton } from '../components/ui'
 import { useLayout } from '../components/useLayout'
-import { useStars, type EarnedStar } from '../data/learn'
+import { useSaveStarPositions, useStarLinks, useStars, type EarnedStar } from '../data/learn'
+import { useStarScores } from '../data/recall'
 import { useProjects } from '../data/queries'
-import type { ModuleLevel } from '../lib/database.types'
+import { crowded, layoutConstellation } from '../lib/constellation'
+import { BASE_SIZE, starLook, type StarLook } from '../lib/mastery'
+import { starVariant, type StarColor, type StarVariant } from '../lib/stars'
 
 /*
- * Star geometry, in Figma frame coordinates (1920×1080, rem = px / 10).
- * Each glowing star is a "halo" ring plus a bright "core"; their SVGs carry
- * blur padding, so the <img> is outset by the exact percentages Figma exported.
+ * Each completed module becomes one star. Its look comes from the star's
+ * progression ladder (see lib/mastery.ts):
+ *   untested       → white, base size (doesn't fade or resize)
+ *   Recall tier    → colour: Perfect pink · Pass yellow · Fail indigo
+ *   Application    → size:   Perfect 2× · Pass 1.5× · Fail 1× the base star
+ *
+ * The sky maps itself: stars are joined by the links mentors set between
+ * modules (solid for a prerequisite, broken for related) and stars with no
+ * links shine on their own. Each star keeps its saved spot. When a new star
+ * arrives, or a star grows enough to crowd its neighbours, the sky settles once
+ * inside AREA (1920×1080 frame px, clear of the title, stats and Risse) — giving
+ * bigger stars more room — and the new spots are saved.
+ *
+ * Clicking a star opens its progress card (RECALL_1).
  */
-type GlowStar = {
-  kind: 'glow'
-  size: 47 | 82
-  core: string
-  halo: string
-}
-type PlainStar = { kind: 'plain'; image: string }
-
+const AREA = { x: 480, y: 210, w: 1080, h: 640 }
 type Concept = {
   id: string
   name: string
+  /** Top-left of the orb, design px. */
   x: number
   y: number
+  size: number
   labelY: number
-  star: GlowStar | PlainStar
+  color: StarColor | 'white'
+  variant: StarVariant
+  look: StarLook
 }
 
-const SM = { coreOffset: 8.32, coreSize: 30.36, coreInset: '-69.16% -82.34% -95.51% -82.34%', haloInset: '-21.28%' }
-const LG = { coreOffset: 14.5, coreSize: 52.93, coreInset: '-39.68% -47.24% -54.8% -47.24%', haloInset: '-12.2%' }
+/** Room a star needs around its centre (frame px): its orb plus space for the label. */
+const roomFor = (size: number) => size / 2 + 48
 
-/*
- * Each completed module becomes one star. Its colour follows the module level
- * and big modules (5+ lessons) get the large star. The database stores the
- * star's centre once, when it's earned, so it never moves.
- */
-const STAR_BY_LEVEL: Record<ModuleLevel, { sm: GlowStar; lg: GlowStar }> = {
-  Beginner: {
-    sm: { kind: 'glow', size: 47, core: msCoreSm, halo: msHaloSm },
-    lg: { kind: 'glow', size: 82, core: rgCoreLg, halo: rgHaloLg },
-  },
-  Intermediate: {
-    sm: { kind: 'glow', size: 47, core: bmsCoreSm, halo: bmsHaloSm },
-    lg: { kind: 'glow', size: 82, core: bmsCoreLg, halo: bmsHaloLg },
-  },
-  Advanced: {
-    sm: { kind: 'glow', size: 47, core: rgCoreSm, halo: rgHaloSm },
-    lg: { kind: 'glow', size: 82, core: rgCoreLg, halo: rgHaloLg },
-  },
-}
-
-const toConcept = (s: EarnedStar): Concept => {
-  const level = s.module?.level ?? 'Beginner'
-  const star = (s.module?.step_count ?? 0) >= 5 ? STAR_BY_LEVEL[level].lg : STAR_BY_LEVEL[level].sm
+const toConcept = (s: EarnedStar, cx: number, cy: number, look: StarLook): Concept => {
+  const size = look.size
   return {
     id: s.module_id,
     name: s.module?.title ?? 'Completed module',
-    x: s.x - star.size / 2,
-    y: s.y - star.size / 2,
-    labelY: s.y + star.size / 2 + 20,
-    star,
+    x: cx - size / 2,
+    y: cy - size / 2,
+    size,
+    labelY: cy + size / 2 + 34,
+    color: look.color,
+    variant: starVariant(s.module_id),
+    look,
   }
 }
 
 const rem = (px: number) => `${px / 10}rem`
-
-function StarGraphic({ star }: { star: GlowStar | PlainStar }) {
-  if (star.kind === 'plain') {
-    return (
-      <span className="absolute inset-0 mix-blend-plus-lighter">
-        <span className="absolute block" style={{ inset: '-68.97%' }}>
-          <img src={star.image} alt="" className="block size-full max-w-none" />
-        </span>
-      </span>
-    )
-  }
-  const g = star.size === 82 ? LG : SM
-  return (
-    <>
-      <span
-        className="absolute mix-blend-plus-lighter"
-        style={{ left: rem(g.coreOffset), top: rem(g.coreOffset), width: rem(g.coreSize), height: rem(g.coreSize) }}
-      >
-        <span className="absolute block" style={{ inset: g.coreInset }}>
-          <img src={star.core} alt="" className="block size-full max-w-none" />
-        </span>
-      </span>
-      <span className="absolute inset-0 mix-blend-plus-lighter">
-        <span className="absolute block" style={{ inset: g.haloInset }}>
-          <img src={star.halo} alt="" className="block size-full max-w-none" />
-        </span>
-      </span>
-    </>
-  )
-}
 
 function ConceptStar({
   concept,
@@ -123,13 +78,14 @@ function ConceptStar({
   selected: boolean
   onSelect: () => void
 }) {
-  const size = concept.star.kind === 'plain' ? 29 : concept.star.size
+  const size = concept.size
   const centerX = concept.x + size / 2
   const fade = `transition-opacity duration-300 ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`
   return (
     <>
       <button
         type="button"
+        data-star
         onClick={onSelect}
         aria-label={concept.name}
         aria-pressed={selected}
@@ -140,7 +96,7 @@ function ConceptStar({
         } ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
         style={{ left: rem(concept.x), top: rem(concept.y), width: rem(size), height: rem(size) }}
       >
-        <StarGraphic star={concept.star} />
+        <StarArt color={concept.color} variant={concept.variant} />
       </button>
       <span
         className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-body leading-[1.2] whitespace-nowrap text-white ${fade}`}
@@ -161,7 +117,52 @@ export function Home() {
 
   const stars = useStars()
   const projects = useProjects()
-  const concepts = useMemo(() => (stars.data ?? []).map(toConcept), [stars.data])
+  const starIds = useMemo(() => stars.data?.map((s) => s.module_id), [stars.data])
+  const links = useStarLinks(starIds)
+  const scores = useStarScores(starIds)
+  const looks = useMemo(
+    () => new Map((starIds ?? []).map((id) => [id, starLook(scores.data?.get(id) ?? { recall: null, application: null })])),
+    [starIds, scores.data],
+  )
+  const savePositions = useSaveStarPositions()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const closePopup = useCallback(() => setSelectedId(null), [])
+
+  // Saved spots, or — after a new star, or a star that grew into its neighbours — a re-settled sky to save.
+  const { centers, arranged } = useMemo(() => {
+    const list = stars.data ?? []
+    const saved = new Map(list.map((s) => [s.module_id, { x: s.x, y: s.y }]))
+    if (!links.data || !scores.data) return { centers: saved, arranged: false }
+    const roomPx = new Map(list.map((s) => [s.module_id, roomFor(looks.get(s.module_id)?.size ?? BASE_SIZE)]))
+    const placed = list.filter((s) => s.placed)
+    const savedPlaced = new Map(placed.map((s) => [s.module_id, saved.get(s.module_id)!]))
+    if (placed.length === list.length && !crowded(savedPlaced, roomPx)) return { centers: saved, arranged: false }
+    const start = new Map(placed.map((s) => [s.module_id, { x: (s.x - AREA.x) / AREA.w, y: (s.y - AREA.y) / AREA.h }]))
+    const ids = list.map((s) => s.module_id).sort()
+    const radius = new Map([...roomPx].map(([id, r]) => [id, r / AREA.h]))
+    const pos = layoutConstellation(ids, links.data, AREA.w / AREA.h, start, radius)
+    return {
+      centers: new Map([...pos].map(([id, p]) => [id, { x: AREA.x + p.x * AREA.w, y: AREA.y + p.y * AREA.h }])),
+      arranged: true,
+    }
+  }, [stars.data, links.data, scores.data, looks])
+
+  const saved = useRef<string | null>(null)
+  useEffect(() => {
+    if (!arranged) return
+    const key = [...centers.keys()].map((id) => `${id}:${looks.get(id)?.size}`).join()
+    if (saved.current === key) return // once per new arrangement
+    saved.current = key
+    savePositions.mutate([...centers].map(([module_id, c]) => ({ module_id, x: c.x, y: c.y })))
+  }, [arranged, centers, looks, savePositions])
+  const concepts = useMemo(
+    () =>
+      (stars.data ?? []).map((s) => {
+        const c = centers.get(s.module_id) ?? { x: s.x, y: s.y }
+        return toConcept(s, c.x, c.y, looks.get(s.module_id) ?? starLook({ recall: null, application: null }))
+      }),
+    [stars.data, centers, looks],
+  )
   const showcaseCount = projects.data?.filter((p) => p.featured).length
   const masteredCount = stars.data?.length // one star per completed module
 
@@ -182,27 +183,34 @@ export function Home() {
           className={`absolute top-1/2 left-1/2 h-1080 w-1920 transition-transform ${SIDEBAR_MOTION}`}
           style={{ transform: `translate(-50%, -50%) translateX(${collapsed ? rem(-113) : '0rem'})` }}
         >
-          {/* Each star links to the nearest star earned before it, so the sky grows without crossings */}
+          {/* Constellation lines: mentor-set links between modules */}
           <svg
             viewBox="0 0 1920 1080"
             className={`pointer-events-none absolute inset-0 size-full transition-opacity duration-300 ${q ? 'opacity-15' : 'opacity-100'}`}
             aria-hidden
           >
-            {(stars.data ?? []).map((s, i, all) => {
-              if (i === 0) return null
-              const prev = all
-                .slice(0, i)
-                .reduce((best, o) => (Math.hypot(o.x - s.x, o.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y) ? o : best))
+            {(links.data ?? []).map((l) => {
+              const a = centers.get(l.other_id)
+              const b = centers.get(l.module_id)
+              if (!a || !b) return null
+              const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+              const ux = (b.x - a.x) / len
+              const uy = (b.y - a.y) / len
+              // Stop each line just outside its star's orb (stars differ in size).
+              const padA = (looks.get(l.other_id)?.size ?? BASE_SIZE) * 0.6
+              const padB = (looks.get(l.module_id)?.size ?? BASE_SIZE) * 0.6
               return (
                 <line
-                  key={s.module_id}
-                  x1={prev.x}
-                  y1={prev.y}
-                  x2={s.x}
-                  y2={s.y}
-                  stroke="rgba(255,255,255,0.45)"
-                  strokeWidth={4}
+                  key={`${l.module_id}-${l.other_id}`}
+                  x1={a.x + ux * padA}
+                  y1={a.y + uy * padA}
+                  x2={b.x - ux * padB}
+                  y2={b.y - uy * padB}
+                  stroke="#ffffff"
+                  strokeOpacity={0.45}
+                  strokeWidth={3}
                   strokeLinecap="round"
+                  strokeDasharray={l.kind === 'related' ? '10 12' : undefined}
                 />
               )
             })}
@@ -212,8 +220,8 @@ export function Home() {
               key={c.id}
               concept={c}
               visible={matches(c)}
-              selected={false}
-              onSelect={() => navigate(`/modules/${c.id}`)}
+              selected={selectedId === c.id}
+              onSelect={() => setSelectedId((cur) => (cur === c.id ? null : c.id))}
             />
           ))}
         </div>
@@ -241,6 +249,18 @@ export function Home() {
             </button>
           </div>
         )}
+
+        {(() => {
+          const sel = concepts.find((c) => c.id === selectedId)
+          return sel ? (
+            <RecallPopup
+              key={sel.id}
+              moduleId={sel.id}
+              name={sel.name}
+              onClose={closePopup}
+            />
+          ) : null
+        })()}
 
         {/* Title */}
         <h1

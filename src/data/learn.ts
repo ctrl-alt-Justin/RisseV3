@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Enrollment, LessonPrerequisite, Module, ModuleLesson, UserStar } from '../lib/database.types'
+import type { Enrollment, LessonPrerequisite, Module, ModuleLesson, ModuleRelation, UserStar } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 import { keys } from './queries'
+import { progressKeys } from './recall'
 
 /*
  * Student learning flow. Everything here is persisted in Supabase:
@@ -116,7 +117,7 @@ export function useCompleteLesson(moduleId: string) {
   })
 }
 
-/** Unenroll: resets this student's lessons, progress and star for one module (keeps favorites). */
+/** Unenroll: resets this student's lessons, progress, star and progression answers for one module (keeps favorites). */
 export function useUnenroll() {
   const qc = useQueryClient()
   return useMutation({
@@ -125,6 +126,9 @@ export function useUnenroll() {
       qc.invalidateQueries({ queryKey: keys.enrollments })
       qc.invalidateQueries({ queryKey: learnKeys.stars })
       qc.invalidateQueries({ queryKey: learnKeys.module(moduleId) })
+      // Progression ladder answers are reset too.
+      qc.invalidateQueries({ queryKey: progressKeys.module(moduleId) })
+      qc.invalidateQueries({ queryKey: progressKeys.scores })
     },
   })
 }
@@ -148,7 +152,57 @@ export function useStars() {
           ),
       )
       const byId = new Map(mods.map((m) => [m.id, m]))
-      return stars.map((s) => ({ ...s, module: byId.get(s.module_id) ?? null }))
+      // Stars for modules the student can no longer see (e.g. the hidden catalog) stay saved but aren't shown.
+      return stars.flatMap((s) => {
+        const module = byId.get(s.module_id)
+        return module ? [{ ...s, module }] : []
+      })
     },
+  })
+}
+
+export type PrerequisiteModule = { id: string; title: string; done: boolean }
+
+/** Modules a student should finish before this one (set by the mentor), with whether each is done. */
+export function useModulePrerequisites(moduleId: string) {
+  return useQuery({
+    queryKey: ['learn', 'module-prereqs', moduleId] as const,
+    queryFn: async (): Promise<PrerequisiteModule[]> => {
+      const links = must(
+        await supabase.from('module_relations').select('other_id').eq('module_id', moduleId).eq('kind', 'prerequisite'),
+      )
+      const ids = links.map((l) => l.other_id)
+      if (!ids.length) return []
+      const [mods, enr] = await Promise.all([
+        supabase.from('modules').select('id,title').in('id', ids),
+        supabase.from('enrollments').select('module_id,completed_at').in('module_id', ids),
+      ])
+      const done = new Set(must(enr).filter((e) => e.completed_at).map((e) => e.module_id))
+      return must(mods).map((m) => ({ id: m.id, title: m.title, done: done.has(m.id) }))
+    },
+  })
+}
+
+/** Mentor-set links between the modules behind the student's stars (draws the constellation lines). */
+export function useStarLinks(moduleIds: string[] | undefined) {
+  return useQuery({
+    queryKey: ['learn', 'star-links', moduleIds ?? []] as const,
+    enabled: moduleIds !== undefined,
+    queryFn: async (): Promise<ModuleRelation[]> =>
+      moduleIds!.length < 2
+        ? []
+        : must(
+            await supabase.from('module_relations').select('*').in('module_id', moduleIds!).in('other_id', moduleIds!),
+          ),
+  })
+}
+
+/** Save the arranged constellation (centres in the 1920×1080 frame) after a new star arrives. */
+export function useSaveStarPositions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (p: { module_id: string; x: number; y: number }[]) =>
+      must(await supabase.rpc('save_star_positions', { p })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: learnKeys.stars }),
   })
 }

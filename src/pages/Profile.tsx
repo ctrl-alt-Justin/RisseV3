@@ -9,7 +9,7 @@ import {
   useUserBadges,
 } from '../data/queries'
 import { useStars } from '../data/learn'
-import { BADGE_ART } from '../lib/badges'
+import { badgeArt } from '../lib/badges'
 import type { Project } from '../lib/database.types'
 
 function FeaturedProject({ project }: { project: Project }) {
@@ -83,7 +83,7 @@ export function Profile() {
             <ul className="mt-6 ml-28 flex flex-wrap gap-24">
               {userBadges.data.map((ub) => {
                 const badge = badgeById.get(ub.badge_id)
-                const art = BADGE_ART[ub.badge_id] ?? badge?.image_url
+                const art = badgeArt(ub.badge_id) ?? badge?.image_url
                 return (
                   <li key={ub.badge_id}>
                     <figure className="flex w-163 flex-col items-center">
@@ -92,7 +92,7 @@ export function Profile() {
                           <img
                             src={art}
                             alt={`${badge?.name ?? ub.badge_id} badge`}
-                            className="absolute top-[-13.5%] left-[-13.22%] h-[127%] w-[126.43%] max-w-none"
+                            className="absolute inset-14 size-[calc(100%-2.8rem)] object-contain drop-shadow-[0_0.4rem_0.8rem_rgb(0_0_0/0.18)]"
                           />
                         ) : (
                           <div className="absolute inset-20 rounded-card bg-placeholder" aria-hidden />
