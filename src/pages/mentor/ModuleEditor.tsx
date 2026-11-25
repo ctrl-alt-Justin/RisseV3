@@ -1,28 +1,49 @@
 import { CheckCircle2, CloudUpload, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import backIcon from '../../assets/figma/lg-back.svg'
+import { ChipSelect, type ChipOption } from '../../components/mentor/ChipSelect'
 import { LessonMap } from '../../components/mentor/LessonMap'
 import { LessonPanel } from '../../components/mentor/LessonPanel'
+import { ProgressionEditor } from '../../components/mentor/ProgressionEditor'
 import { RichTextEditor } from '../../components/RichTextEditor'
 import { ErrorState, IconButton, LoadingState, SectionLabel } from '../../components/ui'
 import {
+  useAssignableModules,
   useCreateLesson,
   useDeleteModule,
   useLessons,
+  useLibrary,
   useModule,
+  useModuleRelations,
   usePrerequisites,
+  useSetModuleRelation,
   useUpdateLesson,
   useUpdateModule,
   type ModulePatch,
 } from '../../data/mentor'
 import { useBadges } from '../../data/queries'
-import type { Module, ModuleLevel } from '../../lib/database.types'
+import { badgeArt } from '../../lib/badges'
+import type { Module, ModuleLevel, ModuleRelationKind } from '../../lib/database.types'
 import { useDebouncedPatch } from '../../lib/useDebouncedPatch'
 import { useAuth } from '../../auth/context'
 import { StatusChip } from '../../components/mentor/StatusChip'
 
 const LEVELS: ModuleLevel[] = ['Beginner', 'Intermediate', 'Advanced']
+
+/** Starting suggestions; topics used on other modules are offered too, and mentors can type their own. */
+const DEFAULT_TOPICS = [
+  'Inputs, Output, and Signals',
+  'Feedback and Error',
+  'Sensors',
+  'Motors and Actuation',
+  'Circuits and Power',
+  'Microcontrollers',
+  'Programming Logic',
+  'Control Loops',
+  'Mechanical Design',
+  'Competition Strategy',
+]
 
 const fieldClass =
   'h-49 w-full rounded-control border border-muted bg-white px-16 text-body text-ink outline-none transition-colors placeholder:text-muted focus:border-orange focus:ring-2 focus:ring-orange/20'
@@ -48,9 +69,21 @@ function Editor({ module }: { module: Module }) {
 
   const [draft, setDraft] = useState({
     title: module.title,
-    topic: module.topic,
     skills: module.skills,
   })
+  const [topics, setTopics] = useState<string[]>(module.topics ?? [])
+  const library = useLibrary()
+  const catalog = useAssignableModules()
+  const topicOptions = useMemo<ChipOption[]>(() => {
+    const all = new Set(DEFAULT_TOPICS)
+    for (const m of [...(library.data ?? []), ...(catalog.data ?? [])]) for (const t of m.topics ?? []) all.add(t)
+    return [...all].sort((a, b) => a.localeCompare(b)).map((t) => ({ value: t, label: t }))
+  }, [library.data, catalog.data])
+  const changeTopics = (next: string[]) => {
+    setTopics(next)
+    update.mutate({ topics: next, topic: next.join(' · ') })
+  }
+  const badgeImage = module.badge_id ? badgeArt(module.badge_id) : null
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const { queue: save, flush } = useDebouncedPatch<ModulePatch>((patch) => update.mutate(patch))
 
@@ -151,7 +184,7 @@ function Editor({ module }: { module: Module }) {
       <div className="-mr-30 min-h-0 flex-1 overflow-y-auto pr-30 pb-60">
         <section>
           <SectionLabel>Details</SectionLabel>
-          <div className="mt-16 ml-28 grid grid-cols-3 gap-20">
+          <div className="mt-16 ml-28 grid grid-cols-2 gap-20">
             <label className="flex flex-col gap-8">
               <span className="text-caption text-subtle">Level</span>
               <select
@@ -165,30 +198,39 @@ function Editor({ module }: { module: Module }) {
               </select>
             </label>
             <label className="flex flex-col gap-8">
-              <span className="text-caption text-subtle">Topic</span>
-              <input
-                value={draft.topic}
-                onChange={(e) => set('topic', e.target.value)}
-                placeholder="e.g. Inputs, Output, and Signals"
-                className={fieldClass}
-              />
-            </label>
-            <label className="flex flex-col gap-8">
               <span className="text-caption text-subtle">Badge earned</span>
-              <select
-                value={module.badge_id ?? ''}
-                onChange={(e) => update.mutate({ badge_id: e.target.value || null })}
-                className={fieldClass}
-              >
-                <option value="">No badge</option>
-                {(badges.data ?? []).map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+              <span className="flex items-center gap-12">
+                {badgeImage ? (
+                  <img src={badgeImage} alt="" className="size-49 shrink-0 object-contain" />
+                ) : (
+                  <span className="size-49 shrink-0 rounded-control border border-dashed border-muted" aria-hidden />
+                )}
+                <select
+                  value={module.badge_id ?? ''}
+                  onChange={(e) => update.mutate({ badge_id: e.target.value || null })}
+                  className={fieldClass}
+                >
+                  <option value="">No badge</option>
+                  {(badges.data ?? []).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </label>
-            <label className="col-span-3 flex flex-col gap-8">
+            <div className="col-span-2 flex flex-col gap-8">
+              <span className="text-caption text-subtle">Topics</span>
+              <ChipSelect
+                label="Topics"
+                options={topicOptions}
+                selected={topics}
+                onChange={changeTopics}
+                allowCustom
+                placeholder="Pick one or more topics, or type a new one"
+              />
+            </div>
+            <label className="col-span-2 flex flex-col gap-8">
               <span className="text-caption text-subtle">Skills acquired</span>
               <input
                 value={draft.skills}
@@ -199,6 +241,8 @@ function Editor({ module }: { module: Module }) {
             </label>
           </div>
         </section>
+
+        <ModuleLinks module={module} />
 
         <section className="mt-36">
           <SectionLabel>Description</SectionLabel>
@@ -212,6 +256,9 @@ function Editor({ module }: { module: Module }) {
             />
           </div>
         </section>
+
+        {/* Module-wide: one ladder for the whole module (not per lesson) */}
+        <ProgressionEditor moduleId={module.id} />
 
         <section className="mt-36">
           <SectionLabel count={list.length}>Lessons</SectionLabel>
@@ -253,8 +300,104 @@ function Editor({ module }: { module: Module }) {
             <p className="text-body text-muted">Select a lesson on the map to edit it.</p>
           ) : null}
         </div>
+
       </div>
     </div>
+  )
+}
+
+/** Solid / broken line swatch matching the constellation lines in Your Space. */
+function LineSwatch({ kind }: { kind: ModuleRelationKind }) {
+  return (
+    <svg width="22" height="6" viewBox="0 0 22 6" aria-hidden className="shrink-0">
+      <line
+        x1="1"
+        y1="3"
+        x2="21"
+        y2="3"
+        stroke="#272727"
+        strokeOpacity={0.6}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={kind === 'related' ? '4 4' : undefined}
+      />
+    </svg>
+  )
+}
+
+/** Prerequisite modules (solid line in Your Space) and related modules (broken line). */
+function ModuleLinks({ module }: { module: Module }) {
+  const library = useLibrary()
+  const catalog = useAssignableModules()
+  const relations = useModuleRelations()
+  const setRelation = useSetModuleRelation(module.id)
+
+  const others = useMemo(() => {
+    const byId = new Map<string, Module>()
+    for (const m of [...(catalog.data ?? []), ...(library.data ?? [])]) if (m.id !== module.id) byId.set(m.id, m)
+    return byId
+  }, [catalog.data, library.data, module.id])
+
+  const rel = relations.data ?? []
+  const prereqIds = rel.filter((r) => r.module_id === module.id && r.kind === 'prerequisite').map((r) => r.other_id)
+  const relatedIds = rel
+    .filter((r) => r.kind === 'related' && (r.module_id === module.id || r.other_id === module.id))
+    .map((r) => (r.module_id === module.id ? r.other_id : r.module_id))
+  const requiredBy = rel.filter((r) => r.other_id === module.id && r.kind === 'prerequisite').map((r) => r.module_id)
+
+  const options = (exclude: string[]): ChipOption[] =>
+    [...others.values()]
+      .filter((m) => !exclude.includes(m.id))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((m) => ({ value: m.id, label: m.title, hint: m.status === 'draft' ? 'Draft' : m.level }))
+
+  const diff = (prev: string[], next: string[], kind: ModuleRelationKind) => {
+    for (const id of next) if (!prev.includes(id)) setRelation.mutate({ otherId: id, kind })
+    for (const id of prev) if (!next.includes(id)) setRelation.mutate({ otherId: id, kind: null })
+  }
+  const error = setRelation.error ?? relations.error
+
+  return (
+    <section className="mt-36">
+      <SectionLabel>Connected modules</SectionLabel>
+      <p className="mt-6 ml-28 text-caption text-subtle">
+        These links draw the lines between stars in each student’s Your Space: solid for a prerequisite, broken for related. A module with no links shines on its own.
+      </p>
+      <div className="mt-16 ml-28 grid grid-cols-2 gap-20">
+        <div className="flex flex-col gap-8">
+          <span className="flex items-center gap-8 text-caption text-subtle">
+            <LineSwatch kind="prerequisite" /> Prerequisite modules
+          </span>
+          <ChipSelect
+            label="Prerequisite modules"
+            options={options([...relatedIds, ...requiredBy])}
+            selected={prereqIds}
+            onChange={(next) => diff(prereqIds, next, 'prerequisite')}
+            disabled={relations.isPending}
+            placeholder="Modules to finish first"
+          />
+          {requiredBy.length > 0 && (
+            <p className="text-caption text-muted">
+              Required by: {requiredBy.map((id) => others.get(id)?.title ?? 'another module').join(', ')}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col gap-8">
+          <span className="flex items-center gap-8 text-caption text-subtle">
+            <LineSwatch kind="related" /> Related modules
+          </span>
+          <ChipSelect
+            label="Related modules"
+            options={options([...prereqIds, ...requiredBy])}
+            selected={relatedIds}
+            onChange={(next) => diff(relatedIds, next, 'related')}
+            disabled={relations.isPending}
+            placeholder="Modules that cover related ideas"
+          />
+        </div>
+      </div>
+      {error && <p className="mt-8 ml-28 text-caption text-flame">{error.message}</p>}
+    </section>
   )
 }
 

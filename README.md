@@ -22,6 +22,12 @@ npm run dev                  # http://localhost:5173
    6. `20261125000200_progress.sql`: resume points, permanent stars for completed modules, anti-cheat on progress
    7. `20261125000300_avatars.sql`: `avatars` storage bucket for profile photos (users can only change their own)
    8. `20261125000400_unenroll.sql`: `unenroll_module()` (a student resets their own progress and star for one module)
+   9. `20261125000500_module_links.sql`: several topics per module, prerequisite/related links between modules, and the `lesson-media` bucket for images uploaded into lessons
+   10. `20261125000600_recall.sql`: recall cards and students' answers (the progression checker behind each star), and saved star positions in Your Space
+   11. `20261125000700_progression.sql`: the progression ladder (Recall → Application → Retention → Mastery): typed, auto-graded questions and right/wrong answers
+   12. `20261125000800_hide_catalog.sql`: hides the built-in sample ("Risse catalog") modules for now; the file shows the one line that brings them back
+   13. `20261125000900_unenroll_progression.sql`: unenrolling also clears the student's Recall / Application answers for that module
+   14. `20261125001000_recall_once.sql`: Recall and Application are each taken once (one answer per student per question)
 
    (Or, with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.)
 3. **Keys**: *Project Settings → API*. Copy the Project URL and the anon/publishable key into `.env.local`.

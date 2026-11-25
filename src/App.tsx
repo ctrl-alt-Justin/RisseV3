@@ -5,11 +5,12 @@ import { RoleGate } from './auth/RoleGate'
 import { AppLayout } from './components/AppLayout'
 import { LoadingState } from './components/ui'
 import { AskRisse } from './pages/AskRisse'
-import { Home } from './pages/Home'
+import { HomeRoute } from './pages/HomeRoute'
 import { Login } from './pages/Login'
 import { Modules } from './pages/Modules'
 import { Notebooks } from './pages/Notebooks'
 import { ProfileRoute } from './pages/ProfileRoute'
+import { Practice } from './pages/Practice'
 
 // Mentor pages (and the rich-text editor) load only for mentors.
 const Classes = lazy(() => import('./pages/mentor/Classes').then((m) => ({ default: m.Classes })))
@@ -28,14 +29,15 @@ export default function App() {
           <Route element={<RequireAuth />}>
             <Route element={<AppLayout />}>
               <Route element={<RoleGate role="student" />}>
-                <Route index element={<Home />} />
                 <Route path="notebooks" element={<Notebooks />} />
                 <Route path="notebooks/ask" element={<AskRisse />} />
                 <Route path="modules" element={<Modules />} />
                 <Route path="modules/:moduleId" element={<ModuleOverview />} />
                 <Route path="modules/:moduleId/lessons/:lessonId" element={<LessonView />} />
+                <Route path="practice/:moduleId/:stage" element={<Practice />} />
               </Route>
-              {/* Shared: shows the student or mentor profile by role */}
+              {/* Shared: Your Space and Profile show the student or mentor version by role */}
+              <Route index element={<HomeRoute />} />
               <Route path="profile" element={<ProfileRoute />} />
               <Route element={<RoleGate role="mentor" />}>
                 <Route path="classes" element={<Classes />} />

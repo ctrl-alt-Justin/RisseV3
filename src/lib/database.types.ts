@@ -1,3 +1,5 @@
+import type { Answer, QuestionData, QuestionType, Stage } from './questions'
+
 // Types for the Supabase schema in supabase/migrations.
 // Hand-written to match the SQL; once the project is linked you can regenerate with:
 //   npx supabase gen types typescript --project-id <id> > src/lib/database.types.ts
@@ -56,7 +58,9 @@ export type Module = {
   id: string
   title: string
   level: ModuleLevel
+  /** Display text for `topics`, joined with " · ". */
   topic: string
+  topics: string[]
   skills: string
   step_count: number
   badge_id: string | null
@@ -100,6 +104,10 @@ export type ModuleLesson = {
   created_at: string
   updated_at: string
 }
+export type ModuleRelationKind = 'prerequisite' | 'related'
+/** `prerequisite`: module_id requires other_id. `related`: the two are related (undirected). */
+export type ModuleRelation = { module_id: string; other_id: string; kind: ModuleRelationKind; created_at: string }
+
 export type LessonPrerequisite = { lesson_id: string; requires_id: string }
 export type LessonProgress = { user_id: string; lesson_id: string; completed_at: string }
 
@@ -108,7 +116,39 @@ export type ClassMember = { class_id: string; student_id: string; added_at: stri
 export type ClassModule = { class_id: string; module_id: string; assigned_at: string }
 
 /** A star in Your Space, earned by completing a module. Position is in the 1920×1080 frame. */
-export type UserStar = { user_id: string; module_id: string; x: number; y: number; earned_at: string }
+export type UserStar = {
+  user_id: string
+  module_id: string
+  x: number
+  y: number
+  earned_at: string
+  /** False until the app has arranged this star in the constellation. */
+  placed: boolean
+}
+
+/** A progression-ladder question (see lib/questions.ts for stages, types and `data`). */
+export type RecallCard = {
+  id: string
+  module_id: string
+  category: string
+  stage: Stage
+  type: QuestionType
+  prompt: string
+  data: QuestionData
+  position: number
+  created_at: string
+}
+export type RecallResponse = {
+  id: string
+  user_id: string
+  module_id: string
+  card_key: string
+  answer: string
+  answered_at: string
+  stage: Stage
+  correct: boolean
+  response: Answer | null
+}
 
 export type UserConcept = { user_id: string; concept_id: string; status: ConceptStatus; updated_at: string }
 export type UserSkill = { user_id: string; skill: string; created_at: string }
@@ -129,10 +169,16 @@ export type Database = {
       user_concepts: Table<UserConcept, { concept_id: string } & Partial<Omit<UserConcept, 'concept_id'>>>
       module_lessons: Table<ModuleLesson, { module_id: string } & Partial<Omit<ModuleLesson, 'module_id'>>>
       lesson_prerequisites: Table<LessonPrerequisite, LessonPrerequisite>
+      module_relations: Table<ModuleRelation, Omit<ModuleRelation, 'created_at'> & { created_at?: string }>
       lesson_progress: Table<LessonProgress, { lesson_id: string; user_id?: string; completed_at?: string }>
       classes: Table<Class, { name: string } & Partial<Omit<Class, 'name'>>>
       class_members: Table<ClassMember, { class_id: string; student_id: string; added_at?: string }>
       user_stars: Table<UserStar, UserStar>
+      recall_cards: Table<RecallCard, { module_id: string } & Partial<Omit<RecallCard, 'module_id'>>>
+      recall_responses: Table<
+        RecallResponse,
+        { module_id: string; card_key: string; answer: string; stage: Stage; correct: boolean; response: Answer }
+      >
       class_modules: Table<ClassModule, { class_id: string; module_id: string; assigned_at?: string }>
     }
     Views: Record<never, never>
@@ -140,6 +186,7 @@ export type Database = {
       load_demo_data: { Args: Record<string, never>; Returns: undefined }
       add_student_by_email: { Args: { p_class: string; p_email: string }; Returns: Profile }
       unenroll_module: { Args: { p_module: string }; Returns: undefined }
+      save_star_positions: { Args: { p: { module_id: string; x: number; y: number }[] }; Returns: undefined }
     }
     Enums: {
       module_level: ModuleLevel

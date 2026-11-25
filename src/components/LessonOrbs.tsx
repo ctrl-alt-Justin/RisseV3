@@ -5,6 +5,7 @@ import orbGold from '../assets/figma/orb-gold.svg'
 import type { LessonStatus } from '../data/learn'
 import type { LessonPrerequisite, ModuleLesson } from '../lib/database.types'
 import { ORB, unitPx, useBoxSize } from '../lib/orbGeometry'
+import { arrangeLessons, type LabelSide } from '../lib/lessonLayout'
 
 /*
  * Lesson nodes as drawn in Figma MODULES_2: soft glowing orbs joined by
@@ -58,11 +59,21 @@ type GraphProps = {
   onOpen: (id: string) => void
 }
 
+const LABEL_CLASS: Record<LabelSide, string> = {
+  below: 'top-full left-1/2 mt-10 -translate-x-1/2 text-center',
+  above: 'bottom-full left-1/2 mb-10 -translate-x-1/2 text-center',
+  belowFar: 'top-full left-1/2 mt-46 -translate-x-1/2 text-center', // 10 + STAGGER
+  right: 'top-1/2 left-full ml-10 -translate-y-1/2 text-left',
+  left: 'top-1/2 right-full mr-10 -translate-y-1/2 text-right',
+}
+
 /** Student view of a module's lessons (read-only). */
 export function LessonGraph({ lessons, prerequisites, status, currentId, onOpen }: GraphProps) {
   const [ref, size] = useBoxSize<HTMLDivElement>()
   const byId = new Map(lessons.map((l) => [l.id, l]))
-  const r = (ORB / 2) * unitPx()
+  const u = unitPx()
+  const r = (ORB / 2) * u
+  const { pos, sides } = arrangeLessons(lessons, size.w, size.h, u, ORB)
   // The first lesson is always the yellow orb (Figma MODULES_2); the rest are flame.
   const firstId = lessons[0]?.id
 
@@ -74,10 +85,8 @@ export function LessonGraph({ lessons, prerequisites, status, currentId, onOpen 
           const a = byId.get(p.requires_id)
           const b = byId.get(p.lesson_id)
           if (!a || !b) return null
-          const x1 = a.x * size.w
-          const y1 = a.y * size.h
-          const x2 = b.x * size.w
-          const y2 = b.y * size.h
+          const { x: x1, y: y1 } = pos.get(a.id)!
+          const { x: x2, y: y2 } = pos.get(b.id)!
           const len = Math.hypot(x2 - x1, y2 - y1) || 1
           const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
           const fromFirst = a.id === firstId || b.id === firstId
@@ -107,7 +116,7 @@ export function LessonGraph({ lessons, prerequisites, status, currentId, onOpen 
           <div
             key={l.id}
             className="absolute -translate-x-1/2 -translate-y-1/2"
-            style={{ left: l.x * size.w, top: l.y * size.h }}
+            style={{ left: pos.get(l.id)!.x, top: pos.get(l.id)!.y }}
           >
             <button
               type="button"
@@ -130,7 +139,7 @@ export function LessonGraph({ lessons, prerequisites, status, currentId, onOpen 
               )}
             </button>
             <span
-              className={`pointer-events-none absolute top-full left-1/2 mt-12 w-220 -translate-x-1/2 text-center text-body leading-[1.2] ${
+              className={`pointer-events-none absolute w-max max-w-190 text-caption leading-[1.3] ${LABEL_CLASS[sides.get(l.id) ?? 'below']} ${
                 s === 'locked' ? 'text-muted' : 'text-ink'
               } ${current ? 'font-bold' : ''}`}
             >

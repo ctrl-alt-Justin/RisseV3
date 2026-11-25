@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/context'
-import type { Class, Enrollment, Module, ModuleLesson, Profile, RichDoc } from '../lib/database.types'
+import type {
+  Class,
+  Enrollment,
+  Module,
+  ModuleLesson,
+  ModuleRelation,
+  ModuleRelationKind,
+  Profile,
+  RecallCard,
+  RichDoc,
+} from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 
 /*
@@ -22,6 +32,7 @@ export const mentorKeys = {
   lessons: (moduleId: string) => ['m', 'lessons', moduleId] as const,
   prereqs: (moduleId: string) => ['m', 'prereqs', moduleId] as const,
   assignable: ['m', 'assignable'] as const,
+  relations: ['m', 'relations'] as const,
 }
 
 // ───────────────────────────── Classes ─────────────────────────────
@@ -199,7 +210,7 @@ export function useModule(id: string) {
 }
 
 export type ModulePatch = Partial<
-  Pick<Module, 'title' | 'level' | 'topic' | 'skills' | 'badge_id' | 'status'> & { description: RichDoc | null }
+  Pick<Module, 'title' | 'level' | 'topic' | 'topics' | 'skills' | 'badge_id' | 'status'> & { description: RichDoc | null }
 >
 
 export function useUpdateModule(id: string) {
@@ -307,5 +318,95 @@ export function useSetPrerequisite(moduleId: string) {
         )
     },
     onSettled: () => qc.invalidateQueries({ queryKey: mentorKeys.prereqs(moduleId) }),
+  })
+}
+
+// ─────────────────────── Links between modules ───────────────────────
+
+/** Every module link the mentor can see (their own modules' links, plus links into them). */
+export function useModuleRelations() {
+  return useQuery({
+    queryKey: mentorKeys.relations,
+    queryFn: async () => must<ModuleRelation[]>(await supabase.from('module_relations').select('*')),
+  })
+}
+
+/** Link `moduleId` to another module (kind) or remove the link (kind = null). */
+export function useSetModuleRelation(moduleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ otherId, kind }: { otherId: string; kind: ModuleRelationKind | null }) => {
+      // A pair has at most one link, stored on whichever side created it.
+      must(
+        await supabase
+          .from('module_relations')
+          .delete()
+          .or(`and(module_id.eq.${moduleId},other_id.eq.${otherId}),and(module_id.eq.${otherId},other_id.eq.${moduleId})`),
+      )
+      if (kind)
+        must(await supabase.from('module_relations').insert({ module_id: moduleId, other_id: otherId, kind }))
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: mentorKeys.relations }),
+  })
+}
+
+// ──────────────────── Progression questions (recall_cards) ────────────────────
+
+const recallKey = (moduleId: string) => ['m', 'recall', moduleId] as const
+
+export function useRecallCards(moduleId: string) {
+  return useQuery({
+    queryKey: recallKey(moduleId),
+    queryFn: async () =>
+      must<RecallCard[]>(await supabase.from('recall_cards').select('*').eq('module_id', moduleId).order('position')),
+  })
+}
+
+export function useCreateRecallCard(moduleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: Pick<RecallCard, 'stage' | 'type' | 'data' | 'position'>) =>
+      must<RecallCard>(await supabase.from('recall_cards').insert({ module_id: moduleId, ...input }).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: recallKey(moduleId) }),
+  })
+}
+
+export function useUpdateRecallCard(moduleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...patch }: Partial<Pick<RecallCard, 'prompt' | 'data'>> & { id: string }) =>
+      must(await supabase.from('recall_cards').update(patch).eq('id', id)),
+    onMutate: ({ id, ...patch }) =>
+      qc.setQueryData<RecallCard[]>(recallKey(moduleId), (prev) => prev?.map((c) => (c.id === id ? { ...c, ...patch } : c))),
+    onError: () => qc.invalidateQueries({ queryKey: recallKey(moduleId) }),
+  })
+}
+
+/** Save a new order for one stage's questions (ids in their new order). */
+export function useReorderRecallCards(moduleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.all(
+        ids.map((id, position) => supabase.from('recall_cards').update({ position }).eq('id', id)),
+      )
+      for (const r of results) must(r)
+    },
+    // Optimistic: the cards move immediately.
+    onMutate: (ids) =>
+      qc.setQueryData<RecallCard[]>(recallKey(moduleId), (prev) =>
+        prev
+          ?.map((c) => (ids.includes(c.id) ? { ...c, position: ids.indexOf(c.id) } : c))
+          .sort((a, b) => a.position - b.position),
+      ),
+    onError: () => qc.invalidateQueries({ queryKey: recallKey(moduleId) }),
+  })
+}
+
+export function useDeleteRecallCard(moduleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => must(await supabase.from('recall_cards').delete().eq('id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: recallKey(moduleId) }),
   })
 }
