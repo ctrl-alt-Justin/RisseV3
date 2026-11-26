@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import bg from '../assets/bg.webp'
 import accountIcon from '../assets/figma/icon-account.svg'
-import bellIcon from '../assets/figma/icon-bell.svg'
 import searchIcon from '../assets/figma/icon-search.svg'
 import mascot from '../assets/figma/mascot.webp'
 import { SIDEBAR_MOTION } from '../components/motion'
+import { NotificationBell } from '../components/NotificationBell'
 import { RecallPopup } from '../components/RecallPopup'
 import { StarArt } from '../components/StarArt'
 import { IconButton } from '../components/ui'
 import { useLayout } from '../components/useLayout'
 import { useSaveStarPositions, useStarLinks, useStars, type EarnedStar } from '../data/learn'
-import { useStarScores } from '../data/recall'
+import { useMasteredCount, useStarScores } from '../data/recall'
 import { useProjects } from '../data/queries'
 import { crowded, layoutConstellation } from '../lib/constellation'
 import { BASE_SIZE, starLook, type StarLook } from '../lib/mastery'
@@ -118,6 +118,7 @@ export function Home() {
   const stars = useStars()
   const projects = useProjects()
   const starIds = useMemo(() => stars.data?.map((s) => s.module_id), [stars.data])
+  const starModules = useMemo(() => stars.data?.map((s) => ({ id: s.module_id, title: s.module?.title ?? 'This module' })), [stars.data])
   const links = useStarLinks(starIds)
   const scores = useStarScores(starIds)
   const looks = useMemo(
@@ -164,7 +165,9 @@ export function Home() {
     [stars.data, centers, looks],
   )
   const showcaseCount = projects.data?.filter((p) => p.featured).length
-  const masteredCount = stars.data?.length // one star per completed module
+  // Reaching Mastery (after Retention), not earning the star.
+  const mastered = useMasteredCount(starIds)
+  const masteredCount = mastered.data
 
   const q = query.trim().toLowerCase()
   const matches = (c: Concept) => q === '' || c.name.toLowerCase().includes(q)
@@ -303,7 +306,7 @@ export function Home() {
             </p>
           )}
         </div>
-        <IconButton icon={bellIcon} label="Notifications" className="absolute top-64 right-140" />
+        <NotificationBell modules={starModules} className="absolute top-64 right-140" />
         <IconButton
           icon={accountIcon}
           label="Your profile"

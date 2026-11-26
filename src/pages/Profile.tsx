@@ -9,6 +9,7 @@ import {
   useUserBadges,
 } from '../data/queries'
 import { useStars } from '../data/learn'
+import { useMasteredCount } from '../data/recall'
 import { badgeArt } from '../lib/badges'
 import type { Project } from '../lib/database.types'
 
@@ -39,7 +40,8 @@ export function Profile() {
 
   const badgeById = new Map((badges.data ?? []).map((b) => [b.id, b]))
   const featured = (projects.data ?? []).filter((p) => p.featured)
-  const mastered = stars.data?.length // one star per completed module
+  // Reaching Mastery (after Retention), not earning the star.
+  const mastered = useMasteredCount(stars.data?.map((s) => s.module_id)).data
 
   return (
     <div className="flex h-full">

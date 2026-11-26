@@ -118,7 +118,7 @@ function Editor({ module }: { module: Module }) {
           flush()
           navigate('/library')
         }}
-        className="absolute top-24 -left-22 rotate-90"
+        className="absolute top-[57px] -left-[30px] rotate-90"
       />
 
       {/* Header */}

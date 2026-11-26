@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { Info } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import bg from '../../assets/bg.webp'
 import accountIcon from '../../assets/figma/icon-account.svg'
@@ -6,6 +7,7 @@ import bellIcon from '../../assets/figma/icon-bell.svg'
 import { SIDEBAR_MOTION } from '../../components/motion'
 import { StarArt } from '../../components/StarArt'
 import { IconButton } from '../../components/ui'
+import { useDismiss } from '../../components/useDismiss'
 import { useLayout } from '../../components/useLayout'
 import { NO_SUBJECT, useClassStandings, type ClassStar, type Standings } from '../../data/standings'
 import { layoutConstellation } from '../../lib/constellation'
@@ -73,26 +75,90 @@ function arrange(data: Standings): Region[] {
   })
 }
 
-function summary(c: ClassStar) {
-  if (!c.studentCount) return 'No students yet'
-  if (!c.moduleCount) return 'No modules yet'
-  return `${Math.round(c.mastery * 100)}% mastered · ${c.studentCount} ${c.studentCount === 1 ? 'student' : 'students'}`
+const pctText = (x: number) => `${Math.round(x * 100)}%`
+
+/** Gap between the card and the star's edge, measured from the star at its hover size (scale 1.15). */
+const CARD_GAP = 32
+const CARD_OFFSET = (STAR * 1.15) / 2 + CARD_GAP
+
+/** Hover / focus card: the class's numbers, one per row. Opens to the side with more room. */
+function StarCard({ star, x, y }: { star: ClassStar; x: number; y: number }) {
+  const look = classStage(star.stage)
+  const empty = !star.studentCount || !star.moduleCount
+  const total = Object.values(star.counts).reduce((a, b) => a + b, 0)
+  const toLeft = x > SKY.x + SKY.w * 0.65
+  const rows: [string, string][] = [
+    ['Students', String(star.studentCount)],
+    ['Modules', String(star.moduleCount)],
+  ]
+  if (!empty)
+    rows.push(['Mastered', pctText(star.mastery)], ['Past the lessons', pctText(star.completed)], ['Flagged', String(star.flagged)])
+
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none absolute z-20 w-260 -translate-y-1/2 rounded-[2rem] bg-paper px-22 pt-18 pb-20 text-left shadow-[0_0_2.4rem_rgb(0_0_0/0.35)] motion-safe:animate-[recall-pop_150ms_ease-out]"
+      style={toLeft ? { right: rem(1920 - x + CARD_OFFSET), top: rem(y) } : { left: rem(x + CARD_OFFSET), top: rem(y) }}
+    >
+      <p className="truncate text-body leading-[1.2] font-bold text-ink">{star.name}</p>
+      <p className="mt-2 truncate text-tiny text-subtle">{star.subject}</p>
+
+      <dl className="mt-14 flex flex-col gap-8">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-12">
+            <dt className="text-caption text-subtle">{k}</dt>
+            <dd className={`text-caption font-bold tabular-nums ${k === 'Flagged' && star.flagged ? 'text-pink' : 'text-ink'}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {empty ? (
+        <p className="mt-12 text-caption text-muted">{!star.studentCount ? 'No students yet' : 'No modules yet'}</p>
+      ) : (
+        <>
+          <p className="mt-14 border-t border-chip pt-12 text-tiny text-subtle">Where the class is</p>
+          <ul className="mt-8 flex flex-col gap-6">
+            {CLASS_STAGES.map((st) => (
+              <li key={st.id} className="flex items-center gap-8 text-caption">
+                <span
+                  className="size-10 shrink-0 rounded-full border border-chip"
+                  style={{ background: st.swatch }}
+                  aria-hidden
+                />
+                <span className={`flex-1 ${st.id === look.id ? 'font-bold text-ink' : 'text-subtle'}`}>{st.label}</span>
+                <span className="text-ink tabular-nums">{total ? pctText(star.counts[st.id] / total) : '—'}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mt-14 text-tiny text-orange">Click to open class</p>
+    </div>
+  )
 }
 
 function ClassStarButton({ placed, onOpen }: { placed: Placed; onOpen: () => void }) {
   const { star, x, y } = placed
   const look = classStage(star.stage)
+  const [hover, setHover] = useState(false)
   const empty = !star.studentCount || !star.moduleCount
   const detail = empty
-    ? summary(star)
-    : `${summary(star)}. Most are at ${look.label}${star.flagged ? `. ${star.flagged} flagged` : ''}`
+    ? !star.studentCount
+      ? 'No students yet'
+      : 'No modules yet'
+    : `${pctText(star.mastery)} mastered, ${star.studentCount} students. Most are at ${look.label}${
+        star.flagged ? `. ${star.flagged} flagged` : ''
+      }`
   return (
     <>
       <button
         type="button"
         onClick={onOpen}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onFocus={() => setHover(true)}
+        onBlur={() => setHover(false)}
         aria-label={`${star.name}: ${detail}. Open class`}
-        title={detail}
         className="group absolute -translate-1/2 rounded-full transition-transform duration-300 hover:scale-115 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         style={{ left: rem(x), top: rem(y), width: rem(STAR), height: rem(STAR) }}
       >
@@ -109,26 +175,64 @@ function ClassStarButton({ placed, onOpen }: { placed: Placed; onOpen: () => voi
         style={{ left: rem(x), top: rem(y + STAR / 2 + 18) }}
       >
         {star.name}
-        <span className="mt-2 block text-tiny text-white/65">
-          {summary(star)}
-          {star.flagged > 0 && <span className="text-pink"> · {star.flagged} flagged</span>}
-        </span>
       </span>
+      {hover && <StarCard star={star} x={x} y={y} />}
     </>
   )
 }
 
-function Legend() {
+/** The "i" button beside the bell: opens the sky's key under it. Closes on Escape or a click away. */
+function LegendButton({ className = '' }: { className?: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(ref, open, close)
+
   return (
-    <div className="flex flex-wrap items-center gap-x-22 gap-y-8 text-caption text-white/85">
-      <span className="text-white/60">Most of the class is at</span>
-      {CLASS_STAGES.map((s) => (
-        <span key={s.id} className="flex items-center gap-8">
-          <span className="size-12 rounded-full" style={{ background: s.swatch, boxShadow: `0 0 0.8rem ${s.swatch}` }} />
-          {s.label}
-        </span>
-      ))}
-      <span className="text-white/60">· Brighter = more of the class has mastered its modules</span>
+    <div ref={ref} className={className}>
+      <button
+        type="button"
+        aria-label="Legend"
+        title="Legend"
+        aria-expanded={open}
+        aria-controls="sky-legend"
+        onClick={() => setOpen((o) => !o)}
+        className={`flex size-48 items-center justify-center rounded-full text-paper transition-[filter,transform,background-color] hover:brightness-90 active:scale-95 ${
+          open ? 'bg-white/15' : ''
+        }`}
+      >
+        {/* size-30: its circle is ~28 px across, matching the profile icon's ring (bell glyph ~25 px) */}
+        <Info className="size-30" strokeWidth={2} aria-hidden />
+      </button>
+      {open && (
+        <div
+          id="sky-legend"
+          role="dialog"
+          aria-label="Legend"
+          className="absolute top-full right-0 z-30 mt-10 w-300 rounded-[2rem] bg-paper px-22 pt-18 pb-20 shadow-[0_0_2.4rem_rgb(0_0_0/0.35)] motion-safe:animate-[recall-pop_150ms_ease-out]"
+        >
+          <p className="text-body leading-[1.2] font-bold text-ink">Legend</p>
+          <p className="mt-12 text-tiny text-subtle">Star colour: where most of the class is</p>
+          <ul className="mt-8 flex flex-col gap-8">
+            {CLASS_STAGES.map((st) => (
+              <li key={st.id} className="flex items-center gap-10 text-caption text-ink">
+                <span
+                  className="size-12 shrink-0 rounded-full border border-chip"
+                  style={{ background: st.swatch, boxShadow: `0 0 0.6rem ${st.swatch}` }}
+                  aria-hidden
+                />
+                {st.label}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-14 border-t border-chip pt-12 text-tiny leading-[1.4] text-subtle">
+            <span className="font-bold text-ink">Brightness:</span> brighter means more of the class has mastered its modules.
+          </p>
+          <p className="mt-6 text-tiny leading-[1.4] text-subtle">
+            <span className="font-bold text-ink">Lines:</span> light up as both sections finish their lessons.
+          </p>
+        </div>
+      )}
     </div>
   )
 }
@@ -207,10 +311,6 @@ export function MentorHome() {
                 ))}
               </section>
             ))}
-
-            <div className="absolute bottom-110" style={{ left: rem(SKY.x) }}>
-              <Legend />
-            </div>
           </div>
         )}
 
@@ -221,6 +321,7 @@ export function MentorHome() {
           Your Space
         </h1>
 
+        <LegendButton className="absolute top-64 right-198" />
         <IconButton icon={bellIcon} label="Notifications" className="absolute top-64 right-140" />
         <IconButton
           icon={accountIcon}

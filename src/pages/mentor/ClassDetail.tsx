@@ -1,4 +1,4 @@
-import { Pencil, Trash2, UserPlus, X } from 'lucide-react'
+import { BarChart3, ChevronRight, Pencil, Trash2, UserPlus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import backIcon from '../../assets/figma/lg-back.svg'
@@ -170,13 +170,24 @@ function Roster({ detail }: { detail: Detail }) {
           {detail.students.map((s) => (
             <tr key={s.id} className="group">
               <td className="rounded-l-card bg-white py-14 pl-28 shadow-[inset_0_0_0_0.1rem_var(--color-chip)]">
-                <div className="flex items-center gap-14">
+                {/* Opens the student's profile and progress */}
+                <Link
+                  to={`/classes/${detail.cls.id}/students/${s.id}`}
+                  title="View profile and progress"
+                  className="group/student flex items-center gap-14 rounded-control focus-visible:outline-2 focus-visible:outline-orange"
+                >
                   <Avatar url={s.avatar_url} name={s.full_name || s.email} className="size-40 rounded-full text-body" />
                   <span className="min-w-0">
-                    <span className="block truncate text-body text-ink">{s.full_name || 'Unnamed student'}</span>
+                    <span className="block truncate text-body text-ink group-hover/student:text-orange">
+                      {s.full_name || 'Unnamed student'}
+                    </span>
                     <span className="block truncate text-caption text-muted">{s.email}</span>
                   </span>
-                </div>
+                  <ChevronRight
+                    className="size-18 shrink-0 text-muted opacity-0 transition-opacity group-hover/student:opacity-100"
+                    aria-hidden
+                  />
+                </Link>
               </td>
               {detail.modules.map((m) => {
                 const e = detail.progress.get(`${s.id}:${m.id}`)
@@ -308,7 +319,7 @@ export function ClassDetail() {
         icon={backIcon}
         label="Back to classes"
         onClick={() => navigate('/classes')}
-        className="absolute top-24 -left-22 rotate-90"
+        className="absolute top-[57px] -left-[30px] rotate-90"
       />
 
       {detail.isPending ? (
@@ -331,16 +342,24 @@ export function ClassDetail() {
               <ClassTitle key={detail.data.cls.name} detail={detail.data} />
               <SubjectField key={detail.data.cls.subject} detail={detail.data} />
             </div>
+            <div className="mt-8 mr-8 flex items-center gap-8">
+            <Link
+              to={`/classes/${classId}/insights`}
+              className="flex h-44 items-center gap-8 rounded-full bg-orange px-20 text-body text-paper hover:bg-flame"
+            >
+              <BarChart3 className="size-18" aria-hidden /> Data &amp; analysis
+            </Link>
             <button
               type="button"
               onClick={() => {
                 if (window.confirm(`Delete “${detail.data!.cls.name}”? Students keep their own progress.`))
                   del.mutate(classId, { onSuccess: () => navigate('/classes') })
               }}
-              className="mt-8 mr-8 flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame"
+              className="flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame"
             >
               <Trash2 className="size-18" /> Delete class
             </button>
+            </div>
           </header>
 
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_46rem] grid-rows-[minmax(0,1fr)] gap-40">

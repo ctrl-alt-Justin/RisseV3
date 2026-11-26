@@ -21,6 +21,8 @@ function must<T>({ data, error }: Result<T>): T {
 export const progressKeys = {
   module: (moduleId: string) => ['progress', moduleId] as const,
   scores: ['progress-scores'] as const,
+  due: ['progress-due'] as const,
+  mastered: ['progress-mastered'] as const,
 }
 
 export type StageProgress = {
@@ -42,6 +44,21 @@ export type ModuleProgress = {
   current: StageProgress | null
 }
 
+/** Each stage's state for one module, and the stage to take next. */
+function stagesFor(questions: Question[], takenStages: Set<Stage>) {
+  let open = true // every earlier available stage has been taken
+  const stages = STAGES.map((s): StageProgress => {
+    const qs = questions.filter((q) => q.stage === s.id)
+    const available = s.ready && qs.length > 0
+    const taken = available && takenStages.has(s.id)
+    const unlocked = available && open
+    if (available && !taken) open = false
+    return { stage: s.id, label: s.label, available, unlocked, taken, questions: qs }
+  })
+  const current = stages.find((s) => s.unlocked && !s.taken) ?? null
+  return { stages, current }
+}
+
 export function useModuleProgress(moduleId: string | null) {
   return useQuery({
     queryKey: progressKeys.module(moduleId ?? ''),
@@ -56,16 +73,7 @@ export function useModuleProgress(moduleId: string | null) {
       const questions = must<RecallCard[]>(cards).filter((q) => missing(q) === null)
       const takenStages = new Set(must<Pick<RecallResponse, 'stage'>[]>(responses).map((r) => r.stage))
 
-      let open = true // every earlier available stage has been taken
-      const stages = STAGES.map((s): StageProgress => {
-        const qs = questions.filter((q) => q.stage === s.id)
-        const available = s.ready && qs.length > 0
-        const taken = available && takenStages.has(s.id)
-        const unlocked = available && open
-        if (available && !taken) open = false
-        return { stage: s.id, label: s.label, available, unlocked, taken, questions: qs }
-      })
-      const current = stages.find((s) => s.unlocked && !s.taken) ?? null
+      const { stages, current } = stagesFor(questions, takenStages)
       return { moduleTitle: must<{ title: string } | null>(mod)?.title ?? 'This module', stages, current }
     },
   })
@@ -77,16 +85,18 @@ export type GradedAnswer = { question: Question; answer: Answer; correct: boolea
 export function useSubmitSession(moduleId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (items: { question: Question; answer: Answer }[]): Promise<GradedAnswer[]> => {
+    /** `timeMs`: active time on each question (mentor insight, never shown to students). */
+    mutationFn: async (items: { question: Question; answer: Answer; timeMs?: number }[]): Promise<GradedAnswer[]> => {
       const graded = items.map((x) => ({ ...x, correct: grade(x.question, x.answer) }))
       const saved = await supabase.from('recall_responses').insert(
-          graded.map(({ question, answer, correct }) => ({
+          graded.map(({ question, answer, correct, timeMs }) => ({
             module_id: moduleId,
             card_key: question.id,
             stage: question.stage,
             correct,
             response: answer,
             answer: answerText(question, answer),
+            time_ms: timeMs ?? null,
           })),
         )
       if (saved.error)
@@ -98,6 +108,47 @@ export function useSubmitSession(moduleId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: progressKeys.module(moduleId) })
       qc.invalidateQueries({ queryKey: progressKeys.scores })
+      qc.invalidateQueries({ queryKey: progressKeys.due })
+      qc.invalidateQueries({ queryKey: progressKeys.mastered })
+    },
+  })
+}
+
+export type DueTest = { moduleId: string; moduleTitle: string; stage: Stage; label: string; questionCount: number }
+
+/**
+ * Notifications for Your Space: every star whose next test is open to take
+ * (Recall, then Application). One entry per module, in the order given.
+ */
+export function useDueTests(modules: { id: string; title: string }[] | undefined) {
+  const ids = modules?.map((m) => m.id)
+  return useQuery({
+    queryKey: [...progressKeys.due, ids ?? []] as const,
+    enabled: modules !== undefined,
+    queryFn: async (): Promise<DueTest[]> => {
+      if (!ids!.length) return []
+      const [cards, responses] = await Promise.all([
+        supabase.from('recall_cards').select('*').in('module_id', ids!).order('position'),
+        supabase.from('recall_responses').select('module_id,stage').in('module_id', ids!),
+      ])
+      const questions = must<RecallCard[]>(cards).filter((q) => missing(q) === null)
+      const taken = must<Pick<RecallResponse, 'module_id' | 'stage'>[]>(responses)
+      return modules!.flatMap((m) => {
+        const { current } = stagesFor(
+          questions.filter((q) => q.module_id === m.id),
+          new Set(taken.filter((r) => r.module_id === m.id).map((r) => r.stage)),
+        )
+        if (!current) return []
+        return [
+          {
+            moduleId: m.id,
+            moduleTitle: m.title,
+            stage: current.stage,
+            label: current.label,
+            questionCount: current.questions.length,
+          },
+        ]
+      })
     },
   })
 }
@@ -132,6 +183,28 @@ export function useStarScores(moduleIds: string[] | undefined) {
       }
       for (const id of moduleIds!) out.set(id, { recall: score(id, 'recall'), application: score(id, 'application') })
       return out
+    },
+  })
+}
+
+/**
+ * "Mastered" concepts: star modules where the student has reached the Mastery
+ * stage (the one after Retention), NOT every earned star.
+ *
+ * PLACEHOLDER: for now a module counts once any Mastery answer is saved. The
+ * real mastery rules are still being finalized; put them here when they are.
+ * Until the Mastery stage opens to students (STAGES.ready), this is 0.
+ */
+export function useMasteredCount(moduleIds: string[] | undefined) {
+  return useQuery({
+    queryKey: [...progressKeys.mastered, moduleIds ?? []] as const,
+    enabled: moduleIds !== undefined,
+    queryFn: async (): Promise<number> => {
+      if (!moduleIds!.length) return 0
+      const rows = must<Pick<RecallResponse, 'module_id'>[]>(
+        await supabase.from('recall_responses').select('module_id').eq('stage', 'mastery').in('module_id', moduleIds!),
+      )
+      return new Set(rows.map((r) => r.module_id)).size
     },
   })
 }

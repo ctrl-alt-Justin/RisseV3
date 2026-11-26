@@ -13,6 +13,9 @@
   --ui-scale: 1;
 }
 
+/* Phones and small tablets held upright: the 16:9 layout can't fit, so we ask to rotate. */
+@custom-variant narrow-portrait (@media (orientation: portrait) and (max-width: 900px));
+
 @theme {
   --spacing: 0.1rem;
 
@@ -67,14 +70,40 @@
 }
 
 @layer base {
+  /*
+   * Fit the 1920×1080 design to the screen (see "Sizing model" above):
+   *  • dvh, where supported, so mobile browser toolbars don't push the UI off-screen.
+   *  • A 5 px floor keeps text readable in small desktop windows; below it the
+   *    page scrolls instead of being cut off (#root min-size).
+   *  • Phones in landscape fit exactly (no floor); pinch-zoom still works.
+   *  • Phones/small tablets held upright get a "rotate your device" notice (RotateNotice).
+   */
   html {
     font-size: max(5px, min(100vw / 192, 100vh / 108) * var(--ui-scale));
+  }
+  @supports (height: 100dvh) {
+    html {
+      font-size: max(5px, min(100vw / 192, 100dvh / 108) * var(--ui-scale));
+    }
+  }
+  @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+    html {
+      font-size: calc(min(100vw / 192, 100dvh / 108) * var(--ui-scale));
+    }
   }
 
   html,
   body,
   #root {
     height: 100%;
+  }
+
+  /* Never smaller than the design frame: when the 5 px floor kicks in, scroll rather than clip. */
+  @media not ((orientation: portrait) and (max-width: 900px)) {
+    #root {
+      min-width: calc(192rem * var(--ui-scale));
+      min-height: calc(108rem * var(--ui-scale));
+    }
   }
 
   body {

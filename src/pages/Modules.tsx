@@ -8,6 +8,7 @@ import starOutlineIcon from '../assets/figma/icon-star-outline.svg'
 import binocularsIcon from '../assets/figma/md-binoculars.svg'
 import sortIcon from '../assets/figma/md-sort.svg'
 import { EnrolledCarousel } from '../components/EnrolledCarousel'
+import { FilterMenu, matches, SearchToggle, sortBy, SortMenu, type SortOption } from '../components/ListControls'
 import {
   ErrorState,
   IconButton,
@@ -27,6 +28,25 @@ import {
   useToggleFavorite,
 } from '../data/queries'
 import type { Module } from '../lib/database.types'
+
+const LEVEL_ORDER: Record<Module['level'], number> = { Beginner: 0, Intermediate: 1, Advanced: 2 }
+
+const MODULE_SORTS: SortOption<Module>[] = [
+  { id: 'default', label: 'Recommended', compare: (a, b) => a.sort_order - b.sort_order },
+  { id: 'az', label: 'Title A–Z', compare: (a, b) => a.title.localeCompare(b.title) },
+  { id: 'za', label: 'Title Z–A', compare: (a, b) => b.title.localeCompare(a.title) },
+  { id: 'easy', label: 'Beginner first', compare: (a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] },
+  { id: 'hard', label: 'Advanced first', compare: (a, b) => LEVEL_ORDER[b.level] - LEVEL_ORDER[a.level] },
+  { id: 'short', label: 'Fewest steps', compare: (a, b) => a.step_count - b.step_count },
+  { id: 'long', label: 'Most steps', compare: (a, b) => b.step_count - a.step_count },
+]
+
+const MODULE_FILTERS = [
+  { id: 'Beginner', label: 'Beginner' },
+  { id: 'Intermediate', label: 'Intermediate' },
+  { id: 'Advanced', label: 'Advanced' },
+  { id: 'badge', label: 'Earns a badge' },
+]
 
 function ModuleRow({
   module,
@@ -103,6 +123,9 @@ export function Modules() {
   const favorites = useFavorites()
   const badges = useBadges()
   const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<string[]>([])
+  const [sort, setSort] = useState(MODULE_SORTS[0].id)
 
   const byId = useMemo(() => new Map((modules.data ?? []).map((m) => [m.id, m])), [modules.data])
   const badgeNames = useMemo(() => new Map((badges.data ?? []).map((b) => [b.id, b.name])), [badges.data])
@@ -113,9 +136,21 @@ export function Modules() {
     const m = byId.get(e.module_id)
     return m ? [{ module: m, enrollment: e }] : []
   })
-  const explore = (modules.data ?? []).filter(
-    (m) => !enrolledIds.has(m.id) && (!favoritesOnly || favoriteIds.has(m.id)),
+  // Levels ticked in the filter are OR'd together; "Earns a badge" narrows further.
+  const levels = filters.filter((f) => f !== 'badge')
+  const explore = sortBy(
+    (modules.data ?? []).filter(
+      (m) =>
+        !enrolledIds.has(m.id) &&
+        (!favoritesOnly || favoriteIds.has(m.id)) &&
+        (!levels.length || levels.includes(m.level)) &&
+        (!filters.includes('badge') || !!m.badge_id) &&
+        matches(query, m.title, m.topic, m.skills),
+    ),
+    MODULE_SORTS,
+    sort,
   )
+  const narrowed = !!query.trim() || filters.length > 0
 
   const loading = modules.isPending || enrollments.isPending
   const error = modules.error ?? enrollments.error
@@ -172,9 +207,16 @@ export function Modules() {
               <SectionLabel indent="ml-40">Explore</SectionLabel>
             </div>
             <div className="mr-17 flex items-center gap-9">
-              <IconButton icon={binocularsIcon} size={44} label="Search modules" />
-              <IconButton icon={filterIcon} size={44} label="Filter" />
-              <IconButton icon={sortIcon} size={44} label="Sort" />
+              <SearchToggle
+                icon={binocularsIcon}
+                size={44}
+                label="Search modules"
+                placeholder="Search titles, topics, skills…"
+                value={query}
+                onChange={setQuery}
+              />
+              <FilterMenu icon={filterIcon} size={44} options={MODULE_FILTERS} value={filters} onChange={setFilters} />
+              <SortMenu icon={sortIcon} size={44} options={MODULE_SORTS} value={sort} onChange={setSort} />
             </div>
           </div>
 
@@ -190,7 +232,9 @@ export function Modules() {
             ))}
             {explore.length === 0 && (
               <li className="py-40 text-center text-body text-muted">
-                {favoritesOnly
+                {narrowed
+                  ? 'No modules match your search or filters.'
+                  : favoritesOnly
                   ? 'No favorite modules yet. Tap ☆ on a module to add it.'
                   : 'You’re enrolled in every module. Nice work!'}
               </li>

@@ -1,10 +1,11 @@
 import { Lock, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import bg from '../assets/bg.webp'
 import { QuestionPlayer } from '../components/QuestionPlayer'
 import { ErrorState, LoadingState } from '../components/ui'
 import { useModuleProgress, useSubmitSession, type GradedAnswer } from '../data/recall'
+import { useActiveTicker } from '../lib/useActiveTicker'
 import {
   answered,
   initialAnswer,
@@ -204,6 +205,13 @@ function PracticeSession() {
   const current = q ? (answers[q.id] ?? initialAnswer(q)) : {}
   const canGo = !!q && answered(q, current)
 
+  // Silent per-question timer for mentors; students never see it.
+  const times = useRef<Record<string, number>>({})
+  const testing = !!q && !!(sp?.unlocked || frozen) && !submit.data && !submit.isPending
+  useActiveTicker((ms) => {
+    if (q) times.current[q.id] = (times.current[q.id] ?? 0) + ms
+  }, testing)
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && navigate('/')
     window.addEventListener('keydown', onKey)
@@ -219,7 +227,13 @@ function PracticeSession() {
     if (!canGo || !session) return
     if (!answers[q!.id]) setAnswer(current) // e.g. a Rank kept in its starting order
     if (!last) return setIndex((i) => i + 1)
-    submit.mutate(session.map((question) => ({ question, answer: answers[question.id] ?? (question.id === q!.id ? current : initialAnswer(question)) })))
+    submit.mutate(
+      session.map((question) => ({
+        question,
+        answer: answers[question.id] ?? (question.id === q!.id ? current : initialAnswer(question)),
+        timeMs: times.current[question.id] ?? 0,
+      })),
+    )
   }
 
   if (submit.data && progress.data) {

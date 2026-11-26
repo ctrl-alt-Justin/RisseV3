@@ -7,6 +7,7 @@ import { RichTextView } from '../components/RichTextEditor'
 import { RisseChat } from '../components/RisseChat'
 import { ErrorState, LoadingState, PillButton } from '../components/ui'
 import { useCompleteLesson, useModuleDetail, useOpenLesson, type ModuleDetail } from '../data/learn'
+import { useLessonTimer } from '../data/studyTime'
 import { useFavorites, useToggleFavorite } from '../data/queries'
 
 /*
@@ -112,6 +113,9 @@ export function LessonView() {
   const status = lesson ? data!.status.get(lesson.id) : undefined
   const prev = index > 0 ? data!.lessons[index - 1] : null
   const next = data && index >= 0 && index < data.lessons.length - 1 ? data.lessons[index + 1] : null
+
+  // Silent study timer for mentors (only on lessons the student can open).
+  useLessonTimer(lesson && status !== 'locked' ? lesson.id : null)
 
   // Persist the resume point once per lesson visit (only for lessons the student can open).
   useEffect(() => {
