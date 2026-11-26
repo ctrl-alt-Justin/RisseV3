@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import type { Enrollment, LessonPrerequisite, Module, ModuleLesson, ModuleRelation, UserStar } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 import { keys } from './queries'
@@ -46,8 +46,9 @@ export function lessonStatuses(lessons: ModuleLesson[], prerequisites: LessonPre
   return status
 }
 
-export function useModuleDetail(moduleId: string) {
-  return useQuery({
+/** Query definition, shared by the hook and by hover prefetching. */
+export const moduleDetailQuery = (moduleId: string) =>
+  queryOptions({
     queryKey: learnKeys.module(moduleId),
     queryFn: async (): Promise<ModuleDetail | null> => {
       const [mod, lessons, enrollment] = await Promise.all([
@@ -83,6 +84,9 @@ export function useModuleDetail(moduleId: string) {
       }
     },
   })
+
+export function useModuleDetail(moduleId: string) {
+  return useQuery(moduleDetailQuery(moduleId))
 }
 
 /** Remember the lesson a student opened (also enrolls them). */
@@ -140,17 +144,14 @@ export function useStars() {
   return useQuery({
     queryKey: learnKeys.stars,
     queryFn: async (): Promise<EarnedStar[]> => {
-      const stars = must(await supabase.from('user_stars').select('*').order('earned_at'))
+      // Both at once: the visible catalog is small, and RLS limits it to modules the student can see.
+      const [starsRes, modsRes] = await Promise.all([
+        supabase.from('user_stars').select('*').order('earned_at'),
+        supabase.from('modules').select('id,title,level,step_count'),
+      ])
+      const stars = must(starsRes)
       if (!stars.length) return []
-      const mods = must(
-        await supabase
-          .from('modules')
-          .select('id,title,level,step_count')
-          .in(
-            'id',
-            stars.map((s) => s.module_id),
-          ),
-      )
+      const mods = must(modsRes)
       const byId = new Map(mods.map((m) => [m.id, m]))
       // Stars for modules the student can no longer see (e.g. the hidden catalog) stay saved but aren't shown.
       return stars.flatMap((s) => {

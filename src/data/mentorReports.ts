@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, queryOptions } from '@tanstack/react-query'
 import type {
   Badge,
   Enrollment,
@@ -61,18 +61,29 @@ function latestByCard(responses: RecallResponse[]) {
   return out
 }
 
-/** The class's assigned modules (in assignment order), their lessons and their valid progression cards. */
-async function classModules(classId: string) {
-  const assigned = must(
-    await supabase.from('class_modules').select('module_id').eq('class_id', classId).order('assigned_at'),
-  ).map((r) => r.module_id)
-  if (!assigned.length) return { modules: [] as Module[], lessons: [] as ModuleLesson[], cards: [] as RecallCard[] }
-  const [mods, lessons, cards] = await Promise.all([
-    supabase.from('modules').select('*').in('id', assigned),
-    supabase.from('module_lessons').select('*').in('module_id', assigned).order('position'),
-    supabase.from('recall_cards').select('*').in('module_id', assigned).order('position'),
+/*
+ * Speed: every report takes two round trips. The first gets the class's
+ * module ids plus everything that only needs the student / class; the second
+ * gets the modules' content and whatever needs their ids. Rows outside the
+ * class are filtered out here rather than with a third request.
+ */
+
+/** The class's assigned module ids, in assignment order (first round trip). */
+const assignedIds = (classId: string) =>
+  supabase.from('class_modules').select('module_id').eq('class_id', classId).order('assigned_at')
+
+/** Those modules, their lessons and their progression cards (second round trip). */
+function moduleContent(ids: string[]) {
+  return Promise.all([
+    ids.length ? supabase.from('modules').select('*').in('id', ids) : none<Module>(),
+    ids.length ? supabase.from('module_lessons').select('*').in('module_id', ids).order('position') : none<ModuleLesson>(),
+    ids.length ? supabase.from('recall_cards').select('*').in('module_id', ids).order('position') : none<RecallCard>(),
   ])
-  const order = new Map(assigned.map((id, i) => [id, i]))
+}
+
+/** Modules in assignment order, their lessons, and only the cards students can see. */
+function readContent(ids: string[], [mods, lessons, cards]: Awaited<ReturnType<typeof moduleContent>>) {
+  const order = new Map(ids.map((id, i) => [id, i]))
   return {
     modules: must<Module[]>(mods).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)),
     lessons: must<ModuleLesson[]>(lessons),
@@ -114,40 +125,35 @@ export type StudentReport = {
   modules: ModuleReport[]
 }
 
-export function useStudentReport(classId: string, studentId: string) {
-  return useQuery({
+/** Query definition, shared by the hook and by hover prefetching. */
+export const studentReportQuery = (classId: string, studentId: string) =>
+  queryOptions({
     queryKey: reportKeys.student(classId, studentId),
     queryFn: async (): Promise<StudentReport | null> => {
-      const profile = must<Profile | null>(await supabase.from('profiles').select('*').eq('id', studentId).maybeSingle())
+      // Round trip 1: the class's module ids and everything that only needs the student.
+      const [profileRes, assigned, enrollments, progress, responses, stars, userBadges, skills, lessonTime, badgeList] =
+        await Promise.all([
+          supabase.from('profiles').select('*').eq('id', studentId).maybeSingle(),
+          assignedIds(classId),
+          supabase.from('enrollments').select('*').eq('user_id', studentId),
+          supabase.from('lesson_progress').select('*').eq('user_id', studentId),
+          supabase.from('recall_responses').select('*').eq('user_id', studentId),
+          supabase.from('user_stars').select('*').eq('user_id', studentId),
+          supabase.from('user_badges').select('*').eq('user_id', studentId).order('earned_at'),
+          supabase.from('user_skills').select('skill').eq('user_id', studentId).order('created_at'),
+          supabase.from('lesson_time').select('*').eq('user_id', studentId),
+          supabase.from('badges').select('*'),
+        ])
+      const profile = must<Profile | null>(profileRes)
       if (!profile) return null
-      const { modules, lessons, cards } = await classModules(classId)
-      const moduleIds = modules.map((m) => m.id)
-      const lessonIds = lessons.map((l) => l.id)
 
-      const [enrollments, progress, responses, stars, userBadges, skills, lessonTime] = await Promise.all([
-        moduleIds.length
-          ? supabase.from('enrollments').select('*').eq('user_id', studentId).in('module_id', moduleIds)
-          : none<Enrollment>(),
-        lessonIds.length
-          ? supabase.from('lesson_progress').select('*').eq('user_id', studentId).in('lesson_id', lessonIds)
-          : none<LessonProgress>(),
-        moduleIds.length
-          ? supabase.from('recall_responses').select('*').eq('user_id', studentId).in('module_id', moduleIds)
-          : none<RecallResponse>(),
-        supabase.from('user_stars').select('*').eq('user_id', studentId),
-        supabase.from('user_badges').select('*').eq('user_id', studentId).order('earned_at'),
-        supabase.from('user_skills').select('skill').eq('user_id', studentId).order('created_at'),
-        lessonIds.length
-          ? supabase.from('lesson_time').select('*').eq('user_id', studentId).in('lesson_id', lessonIds)
-          : none<LessonTime>(),
-      ])
+      // Round trip 2: the modules' content.
+      const ids = must(assigned).map((r) => r.module_id)
+      const { modules, lessons, cards } = readContent(ids, await moduleContent(ids))
+
       const timeOn = new Map(must<LessonTime[]>(lessonTime).map((t) => [t.lesson_id, t.seconds]))
-
       const earned = must(userBadges)
-      const badgeRows = earned.length
-        ? must<Badge[]>(await supabase.from('badges').select('*').in('id', earned.map((b) => b.badge_id)))
-        : []
-      const badgeById = new Map(badgeRows.map((b) => [b.id, b]))
+      const badgeById = new Map(must<Badge[]>(badgeList).map((b) => [b.id, b]))
 
       const enrollmentBy = new Map(must<Enrollment[]>(enrollments).map((e) => [e.module_id, e]))
       const doneAt = new Map(must<LessonProgress[]>(progress).map((p) => [p.lesson_id, p.completed_at]))
@@ -200,6 +206,9 @@ export function useStudentReport(classId: string, studentId: string) {
       }
     },
   })
+
+export function useStudentReport(classId: string, studentId: string) {
+  return useQuery(studentReportQuery(classId, studentId))
 }
 
 // ───────────────────────────── Whole class ─────────────────────────────
@@ -253,40 +262,41 @@ export type ClassReport = {
   exportRows: Record<string, string | number>[]
 }
 
-export function useClassReport(classId: string) {
-  return useQuery({
+/** Query definition, shared by the hook and by hover prefetching. */
+export const classReportQuery = (classId: string) =>
+  queryOptions({
     queryKey: reportKeys.class(classId),
     queryFn: async (): Promise<ClassReport> => {
-      const members = must(await supabase.from('class_members').select('student_id').eq('class_id', classId))
-      const studentIds = members.map((m) => m.student_id)
-      const { modules, lessons, cards } = await classModules(classId)
-      const moduleIds = modules.map((m) => m.id)
-      const lessonIds = lessons.map((l) => l.id)
-      const any = studentIds.length > 0
-
-      const [profiles, enrollments, progress, responses, stars, lessonTime] = await Promise.all([
-        any ? supabase.from('profiles').select('*').in('id', studentIds).order('full_name') : none<Profile>(),
-        any && moduleIds.length
-          ? supabase.from('enrollments').select('*').in('user_id', studentIds).in('module_id', moduleIds)
-          : none<Enrollment>(),
-        any && lessonIds.length
-          ? supabase.from('lesson_progress').select('*').in('user_id', studentIds).in('lesson_id', lessonIds)
-          : none<LessonProgress>(),
-        any && moduleIds.length
-          ? supabase.from('recall_responses').select('*').in('user_id', studentIds).in('module_id', moduleIds)
-          : none<RecallResponse>(),
-        any && moduleIds.length
-          ? supabase.from('user_stars').select('*').in('user_id', studentIds).in('module_id', moduleIds)
-          : none<UserStar>(),
-        any && lessonIds.length
-          ? supabase.from('lesson_time').select('*').in('user_id', studentIds).in('lesson_id', lessonIds)
-          : none<LessonTime>(),
+      // Round trip 1: who's in the class and which modules it has.
+      const [members, assigned] = await Promise.all([
+        supabase.from('class_members').select('student_id').eq('class_id', classId),
+        assignedIds(classId),
       ])
-      const timeRows = must<LessonTime[]>(lessonTime)
+      const studentIds = must(members).map((m) => m.student_id)
+      const ids = must(assigned).map((r) => r.module_id)
+      const any = studentIds.length > 0
+      const both = any && ids.length > 0
+
+      // Round trip 2: module content plus the students' rows (by student, or by student and module).
+      const [content, profiles, enrollments, progress, responses, stars, lessonTime] = await Promise.all([
+        moduleContent(ids),
+        any ? supabase.from('profiles').select('*').in('id', studentIds).order('full_name') : none<Profile>(),
+        both ? supabase.from('enrollments').select('*').in('user_id', studentIds).in('module_id', ids) : none<Enrollment>(),
+        any ? supabase.from('lesson_progress').select('*').in('user_id', studentIds) : none<LessonProgress>(),
+        both
+          ? supabase.from('recall_responses').select('*').in('user_id', studentIds).in('module_id', ids)
+          : none<RecallResponse>(),
+        both ? supabase.from('user_stars').select('*').in('user_id', studentIds).in('module_id', ids) : none<UserStar>(),
+        any ? supabase.from('lesson_time').select('*').in('user_id', studentIds) : none<LessonTime>(),
+      ])
+      const { modules, lessons, cards } = readContent(ids, content)
+      // Lesson rows came by student, so keep only this class's lessons.
+      const classLessons = new Set(lessons.map((l) => l.id))
+      const timeRows = must<LessonTime[]>(lessonTime).filter((t) => classLessons.has(t.lesson_id))
 
       const students = must<Profile[]>(profiles)
       const enrollRows = must<Enrollment[]>(enrollments)
-      const progressRows = must<LessonProgress[]>(progress)
+      const progressRows = must<LessonProgress[]>(progress).filter((p) => classLessons.has(p.lesson_id))
       const latest = [...latestByCard(must<RecallResponse[]>(responses)).values()]
       const starRows = must<UserStar[]>(stars)
       const cardById = new Map(cards.map((c) => [c.id, c]))
@@ -411,6 +421,9 @@ export function useClassReport(classId: string) {
       }
     },
   })
+
+export function useClassReport(classId: string) {
+  return useQuery(classReportQuery(classId))
 }
 
 /** Download rows as a CSV file (Excel-friendly). */

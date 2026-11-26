@@ -2,14 +2,17 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import addIcon from '../../assets/figma/icon-add.svg'
 import { EmptyState, ErrorState, IconButton, LoadingState, PageHeader, PillButton, SectionLabel } from '../../components/ui'
-import { useClasses, useCreateClass, type ClassSummary } from '../../data/mentor'
+import { useClasses, useCreateClass, type ClassSummary, classDetailQuery } from '../../data/mentor'
 import { useProfile } from '../../data/queries'
 import { firstName } from '../../lib/format'
+import { usePrefetch } from '../../lib/usePrefetch'
 
 function ClassCard({ cls }: { cls: ClassSummary }) {
+  const prefetch = usePrefetch()
   return (
     <Link
       to={`/classes/${cls.id}`}
+      {...prefetch(() => classDetailQuery(cls.id))}
       className="relative flex h-162 flex-col justify-between rounded-card border border-muted p-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
     >
       <span className="min-w-0">

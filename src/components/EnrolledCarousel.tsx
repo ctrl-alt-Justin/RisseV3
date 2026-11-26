@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useUnenroll } from '../data/learn'
 import type { Enrollment, Module } from '../lib/database.types'
 import { ProgressBar } from './ui'
+import { moduleDetailQuery } from '../data/learn'
+import { usePrefetch } from '../lib/usePrefetch'
 
 const PER_PAGE = 4 // one row of up to 4 cards
 
@@ -82,6 +84,7 @@ function CardMenu({ module, onDark }: { module: Module; onDark: boolean }) {
 
 function EnrolledCard({ module, enrollment }: Item) {
   const advanced = module.level === 'Advanced'
+  const prefetch = usePrefetch()
   return (
     <div
       className={`group relative h-162 rounded-card border-3 border-orange transition-[box-shadow,transform] focus-within:shadow-glow hover:-translate-y-2 hover:shadow-glow ${
@@ -91,6 +94,7 @@ function EnrolledCard({ module, enrollment }: Item) {
       {/* Whole card opens the module; the menu sits above this link. */}
       <Link
         to={`/modules/${module.id}`}
+        {...prefetch(() => moduleDetailQuery(module.id))}
         aria-label={module.title}
         className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange"
       />

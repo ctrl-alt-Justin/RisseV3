@@ -8,6 +8,8 @@ import starOutlineIcon from '../assets/figma/icon-star-outline.svg'
 import binocularsIcon from '../assets/figma/md-binoculars.svg'
 import sortIcon from '../assets/figma/md-sort.svg'
 import { EnrolledCarousel } from '../components/EnrolledCarousel'
+import { moduleDetailQuery } from '../data/learn'
+import { usePrefetch } from '../lib/usePrefetch'
 import { FilterMenu, matches, SearchToggle, sortBy, SortMenu, type SortOption } from '../components/ListControls'
 import {
   ErrorState,
@@ -60,6 +62,7 @@ function ModuleRow({
   const [open, setOpen] = useState(false)
   const enroll = useEnroll()
   const toggleFavorite = useToggleFavorite()
+  const prefetch = usePrefetch()
 
   return (
     <li
@@ -72,7 +75,7 @@ function ModuleRow({
 
         <div className="ml-36 w-414 shrink-0 pt-16">
           <h3 className="truncate text-heading leading-[1.2] text-ink">
-            <Link to={`/modules/${module.id}`} className="hover:text-flame focus-visible:outline-2 focus-visible:outline-orange">
+            <Link to={`/modules/${module.id}`} {...prefetch(() => moduleDetailQuery(module.id))} className="hover:text-flame focus-visible:outline-2 focus-visible:outline-orange">
               {module.title}
             </Link>
           </h3>

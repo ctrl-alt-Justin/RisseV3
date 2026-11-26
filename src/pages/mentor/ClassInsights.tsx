@@ -5,7 +5,8 @@ import { Avatar } from '../../components/Avatar'
 import { duration, pct, ScoreBar, StatTile } from '../../components/mentor/ReportBits'
 import { ErrorState, IconButton, LevelTag, LoadingState, SectionLabel } from '../../components/ui'
 import { useClassDetail } from '../../data/mentor'
-import { downloadCsv, LIVE_STAGES, useClassReport } from '../../data/mentorReports'
+import { downloadCsv, LIVE_STAGES, studentReportQuery, useClassReport } from '../../data/mentorReports'
+import { usePrefetch } from '../../lib/usePrefetch'
 import { QUESTION_TYPES } from '../../lib/questions'
 
 const th = 'pb-10 text-tiny font-normal text-subtle'
@@ -17,6 +18,7 @@ export function ClassInsights() {
   const navigate = useNavigate()
   const detail = useClassDetail(classId)
   const report = useClassReport(classId)
+  const prefetch = usePrefetch()
   const r = report.data
   const name = detail.data?.cls.name ?? 'Class'
 
@@ -153,6 +155,7 @@ export function ClassInsights() {
                   <tr
                     key={s.student.id}
                     onClick={() => navigate(`/classes/${classId}/students/${s.student.id}`)}
+                    {...prefetch(() => studentReportQuery(classId, s.student.id))}
                     className="cursor-pointer transition-colors hover:bg-chip/40"
                   >
                     <td className={`${td} pr-20`}>

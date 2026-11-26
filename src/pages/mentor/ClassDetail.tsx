@@ -16,6 +16,8 @@ import {
   useUpdateClass,
   type ClassDetail as Detail,
 } from '../../data/mentor'
+import { classReportQuery, studentReportQuery } from '../../data/mentorReports'
+import { usePrefetch } from '../../lib/usePrefetch'
 
 function ClassTitle({ detail }: { detail: Detail }) {
   const update = useUpdateClass(detail.cls.id)
@@ -148,6 +150,7 @@ function AddStudentForm({ classId }: { classId: string }) {
 
 function Roster({ detail }: { detail: Detail }) {
   const remove = useRemoveStudent(detail.cls.id)
+  const prefetch = usePrefetch()
 
   if (detail.students.length === 0)
     return <p className="mt-8 ml-28 text-body text-muted">No students yet. Add them by the email they signed up with.</p>
@@ -173,6 +176,7 @@ function Roster({ detail }: { detail: Detail }) {
                 {/* Opens the student's profile and progress */}
                 <Link
                   to={`/classes/${detail.cls.id}/students/${s.id}`}
+                  {...prefetch(() => studentReportQuery(detail.cls.id, s.id))}
                   title="View profile and progress"
                   className="group/student flex items-center gap-14 rounded-control focus-visible:outline-2 focus-visible:outline-orange"
                 >
@@ -312,6 +316,7 @@ export function ClassDetail() {
   const navigate = useNavigate()
   const detail = useClassDetail(classId)
   const del = useDeleteClass()
+  const prefetch = usePrefetch()
 
   return (
     <div className="relative flex h-full flex-col">
@@ -345,6 +350,7 @@ export function ClassDetail() {
             <div className="mt-8 mr-8 flex items-center gap-8">
             <Link
               to={`/classes/${classId}/insights`}
+              {...prefetch(() => classReportQuery(classId))}
               className="flex h-44 items-center gap-8 rounded-full bg-orange px-20 text-body text-paper hover:bg-flame"
             >
               <BarChart3 className="size-18" aria-hidden /> Data &amp; analysis

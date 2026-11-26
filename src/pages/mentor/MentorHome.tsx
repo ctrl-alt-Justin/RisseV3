@@ -8,6 +8,8 @@ import { SIDEBAR_MOTION } from '../../components/motion'
 import { StarArt } from '../../components/StarArt'
 import { IconButton } from '../../components/ui'
 import { useDismiss } from '../../components/useDismiss'
+import { classDetailQuery } from '../../data/mentor'
+import { usePrefetch } from '../../lib/usePrefetch'
 import { useLayout } from '../../components/useLayout'
 import { NO_SUBJECT, useClassStandings, type ClassStar, type Standings } from '../../data/standings'
 import { layoutConstellation } from '../../lib/constellation'
@@ -138,6 +140,7 @@ function StarCard({ star, x, y }: { star: ClassStar; x: number; y: number }) {
 }
 
 function ClassStarButton({ placed, onOpen }: { placed: Placed; onOpen: () => void }) {
+  const prefetch = usePrefetch()(() => classDetailQuery(placed.star.id))
   const { star, x, y } = placed
   const look = classStage(star.stage)
   const [hover, setHover] = useState(false)
@@ -154,9 +157,15 @@ function ClassStarButton({ placed, onOpen }: { placed: Placed; onOpen: () => voi
       <button
         type="button"
         onClick={onOpen}
-        onMouseEnter={() => setHover(true)}
+        onMouseEnter={() => {
+          setHover(true)
+          prefetch.onMouseEnter()
+        }}
         onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
+        onFocus={() => {
+          setHover(true)
+          prefetch.onFocus()
+        }}
         onBlur={() => setHover(false)}
         aria-label={`${star.name}: ${detail}. Open class`}
         className="group absolute -translate-1/2 rounded-full transition-transform duration-300 hover:scale-115 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
