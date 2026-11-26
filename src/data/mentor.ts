@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import { useAuth } from '../auth/context'
 import type {
   Class,
@@ -33,6 +33,7 @@ export const mentorKeys = {
   prereqs: (moduleId: string) => ['m', 'prereqs', moduleId] as const,
   assignable: ['m', 'assignable'] as const,
   relations: ['m', 'relations'] as const,
+  standings: ['m', 'standings'] as const,
 }
 
 // ───────────────────────────── Classes ─────────────────────────────
@@ -64,16 +65,19 @@ export type ClassDetail = {
   progress: Map<string, Enrollment>
 }
 
-export function useClassDetail(id: string) {
-  return useQuery({
+/** Query definition, shared by the hook and by hover prefetching. */
+export const classDetailQuery = (id: string) =>
+  queryOptions({
     queryKey: mentorKeys.class(id),
     queryFn: async (): Promise<ClassDetail | null> => {
-      const cls = must(await supabase.from('classes').select('*').eq('id', id).maybeSingle())
-      if (!cls) return null
-      const [members, assigned] = await Promise.all([
+      // The class and its member / module lists in one round trip.
+      const [clsRes, members, assigned] = await Promise.all([
+        supabase.from('classes').select('*').eq('id', id).maybeSingle(),
         supabase.from('class_members').select('student_id').eq('class_id', id).order('added_at'),
         supabase.from('class_modules').select('module_id').eq('class_id', id).order('assigned_at'),
       ])
+      const cls = must(clsRes)
+      if (!cls) return null
       const studentIds = must(members).map((m) => m.student_id)
       const moduleIds = must(assigned).map((m) => m.module_id)
       const [students, modules, enrollments] = await Promise.all([
@@ -96,23 +100,46 @@ export function useClassDetail(id: string) {
       }
     },
   })
+
+export function useClassDetail(id: string) {
+  return useQuery(classDetailQuery(id))
 }
 
 export function useCreateClass() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (name: string) =>
-      must<Class>(await supabase.from('classes').insert({ name: name.trim() }).select().single()),
-    onSuccess: () => qc.invalidateQueries({ queryKey: mentorKeys.classes }),
+    mutationFn: async ({ name, subject = '' }: { name: string; subject?: string }) =>
+      must<Class>(await supabase.from('classes').insert({ name: name.trim(), subject: subject.trim() }).select().single()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: mentorKeys.classes })
+      qc.invalidateQueries({ queryKey: mentorKeys.standings })
+    },
   })
 }
 
 export function useUpdateClass(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (patch: Partial<Pick<Class, 'name' | 'description'>>) =>
+    mutationFn: async (patch: Partial<Pick<Class, 'name' | 'subject' | 'description'>>) =>
       must(await supabase.from('classes').update(patch).eq('id', id)),
-    onSuccess: () => {
+    // Show the change straight away (no flash of the old name), and roll back if saving fails.
+    onMutate: async (patch) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: mentorKeys.class(id) }),
+        qc.cancelQueries({ queryKey: mentorKeys.classes }),
+      ])
+      const detail = qc.getQueryData<ClassDetail | null>(mentorKeys.class(id))
+      const list = qc.getQueryData<ClassSummary[]>(mentorKeys.classes)
+      if (detail) qc.setQueryData<ClassDetail>(mentorKeys.class(id), { ...detail, cls: { ...detail.cls, ...patch } })
+      if (list) qc.setQueryData<ClassSummary[]>(mentorKeys.classes, list.map((c) => (c.id === id ? { ...c, ...patch } : c)))
+      return { detail, list }
+    },
+    onError: (_err, _patch, ctx) => {
+      if (ctx?.detail) qc.setQueryData(mentorKeys.class(id), ctx.detail)
+      if (ctx?.list) qc.setQueryData(mentorKeys.classes, ctx.list)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: mentorKeys.standings })
       qc.invalidateQueries({ queryKey: mentorKeys.class(id) })
       qc.invalidateQueries({ queryKey: mentorKeys.classes })
     },
@@ -123,7 +150,10 @@ export function useDeleteClass() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => must(await supabase.from('classes').delete().eq('id', id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: mentorKeys.classes }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: mentorKeys.classes })
+      qc.invalidateQueries({ queryKey: mentorKeys.standings })
+    },
   })
 }
 
@@ -132,6 +162,7 @@ function useInvalidateClass(classId: string) {
   return () => {
     qc.invalidateQueries({ queryKey: mentorKeys.class(classId) })
     qc.invalidateQueries({ queryKey: mentorKeys.classes })
+    qc.invalidateQueries({ queryKey: mentorKeys.standings })
   }
 }
 

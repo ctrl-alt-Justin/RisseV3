@@ -116,7 +116,8 @@ export function RisseChat({ lessonId, lessonTitle, expanded, onToggleExpand, onC
     <section aria-label="Chat with Risse" className="flex h-full flex-col">
       {/* Conversation */}
       <div className="relative min-h-0 flex-1">
-        <div className="absolute top-40 right-0 z-10 flex items-center gap-4">
+        {/* Centred on the lesson panel's "Module" label (its centre is 79 px from the top). */}
+        <div className="absolute top-61 right-0 z-10 flex items-center gap-4">
           <button
             type="button"
             onClick={onToggleExpand}
@@ -137,7 +138,7 @@ export function RisseChat({ lessonId, lessonTitle, expanded, onToggleExpand, onC
           </button>
         </div>
 
-        <div className="h-full overflow-y-auto pt-48 pr-90 pb-24" aria-live="polite">
+        <div className="h-full overflow-y-auto pt-66 pr-90 pb-24" aria-live="polite">
           <ol className={`flex flex-col gap-28 ${expanded ? 'mx-auto max-w-900' : ''}`}>
             <RisseMessage
               text={`Let’s think about “${lessonTitle}”. What’s one idea from it you could explain to a friend, and what’s one thing you’re still unsure about?`}

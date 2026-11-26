@@ -118,11 +118,11 @@ function Editor({ module }: { module: Module }) {
           flush()
           navigate('/library')
         }}
-        className="absolute top-24 -left-22 rotate-90"
+        className="absolute top-[57px] -left-[30px] rotate-90"
       />
 
       {/* Header */}
-      <header className="flex h-175 shrink-0 items-start gap-24 pt-55 pl-10">
+      <header className="flex h-175 shrink-0 items-start gap-24 pt-58 pl-10">
         <div className="min-w-0 flex-1">
           <label htmlFor="module-title" className="sr-only">
             Module title

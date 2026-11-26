@@ -17,17 +17,18 @@ const TAG_COLORS = { Beginner: 'bg-gold', Intermediate: 'bg-pink', Advanced: 'bg
 function StatusLine({ detail, moduleId }: { detail: ModuleDetail; moduleId: string }) {
   const { lessons, completed, nextLessonId, enrollment } = detail
   if (lessons.length === 0) return <span className="text-body text-muted">Lessons coming soon</span>
-  if (enrollment?.completed_at) return null
-  const next = lessons.find((l) => l.id === nextLessonId)
+  const done = !!enrollment?.completed_at
+  // A finished module points back to its first lesson for review.
+  const next = done ? lessons[0] : lessons.find((l) => l.id === nextLessonId)
   if (!next) return <span className="text-body text-muted">Finish the unlocked lessons to continue</span>
-  const label = completed.size === 0 ? 'Start your first lesson' : `Continue: ${next.title}`
+  const label = done ? 'Module complete' : completed.size === 0 ? 'Start your first lesson' : `Continue: ${next.title}`
   return (
     <Link
       to={`/modules/${moduleId}/lessons/${next.id}`}
       className="group flex items-center gap-6 text-body text-muted hover:text-flame"
     >
       {label}
-      {completed.size > 0 && (
+      {completed.size > 0 && !done && (
         <span className="text-subtle">
           · {completed.size}/{lessons.length}
         </span>
@@ -52,7 +53,7 @@ function InfoCard({ detail }: { detail: ModuleDetail }) {
   return (
     <aside className="relative h-690 w-600 shrink-0">
       {/* Soft gold glow frame */}
-      <div className="absolute inset-0 rounded-[6.1rem] bg-gold/15 shadow-[0_0_4rem_1rem_rgb(247_184_1/0.25)]" aria-hidden />
+      <div className="absolute inset-4 rounded-[6.1rem] bg-gold/15 shadow-[0_0_2.5rem_0_rgb(247_184_1/0.25)]" aria-hidden />
       {/* Cover */}
       <div className="absolute top-21 left-22 h-231 w-557 rounded-panel bg-muted" aria-hidden />
       {/* Body */}
@@ -159,7 +160,8 @@ export function ModuleOverview() {
         icon={backIcon}
         label="Back to modules"
         onClick={() => navigate('/modules')}
-        className="absolute top-92 -left-22 rotate-90"
+        // Centred on the module title: 62 + "Module" line (22) + 20 + half the title line (24) − half the button (24).
+        className="absolute top-104 -left-22 rotate-90"
       />
 
       {detail.isPending ? (
@@ -179,14 +181,14 @@ export function ModuleOverview() {
           {/* Header */}
           <header className="absolute top-62 left-34">
             <p className="text-body leading-[1.2] font-bold text-orange">Module</p>
-            <h1 className="mt-16 text-[4.045rem] leading-[1.2] font-bold text-ink">{detail.data.module.title}</h1>
-            <div className="mt-14 flex items-center gap-17">
+            <h1 className="mt-10 text-[4.045rem] leading-[1.2] font-bold text-ink">{detail.data.module.title}</h1>
+            <div className="mt-10 flex items-center gap-17">
               <span
                 className={`inline-flex h-19 items-center rounded-full px-10 text-tiny leading-[1.2] text-paper ${
                   TAG_COLORS[detail.data.module.level]
                 }`}
               >
-                {detail.data.module.topic || detail.data.module.level}
+                {detail.data.module.level}
               </span>
               <StatusLine detail={detail.data} moduleId={moduleId} />
             </div>
@@ -203,7 +205,7 @@ export function ModuleOverview() {
           </div>
 
           {/* Lesson orbs */}
-          <section aria-label="Lessons" className="absolute top-270 right-600 left-0 h-640">
+          <section aria-label="Lessons" className="absolute top-270 right-650 left-0 h-640">
             {detail.data.lessons.length ? (
               <LessonGraph
                 lessons={detail.data.lessons}
@@ -220,7 +222,7 @@ export function ModuleOverview() {
           </section>
 
           {/* Info card */}
-          <div className="absolute top-229 -right-40">
+          <div className="absolute top-229 right-24">
             <InfoCard detail={detail.data} />
           </div>
         </>

@@ -1,14 +1,16 @@
 import { Link } from 'react-router-dom'
 import { ProfileCard, Stat } from '../../components/ProfileCard'
 import { ErrorState, LevelTag, LoadingState, PageHeader, SectionLabel } from '../../components/ui'
-import { useClasses, useLibrary } from '../../data/mentor'
+import { classDetailQuery, useClasses, useLibrary } from '../../data/mentor'
 import { useProfile } from '../../data/queries'
 import { formatDay } from '../../lib/format'
+import { usePrefetch } from '../../lib/usePrefetch'
 
 export function MentorProfile() {
   const profile = useProfile()
   const classes = useClasses()
   const library = useLibrary()
+  const prefetch = usePrefetch()
 
   const published = (library.data ?? []).filter((m) => m.status === 'published')
   const drafts = (library.data ?? []).length - published.length
@@ -36,6 +38,7 @@ export function MentorProfile() {
                 <li key={c.id}>
                   <Link
                     to={`/classes/${c.id}`}
+                    {...prefetch(() => classDetailQuery(c.id))}
                     className="flex h-31 items-center gap-8 rounded-full bg-chip px-18 text-body leading-[1.2] text-ink transition-colors hover:bg-orange hover:text-paper"
                   >
                     {c.name}

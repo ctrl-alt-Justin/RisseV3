@@ -70,11 +70,22 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           aria-label="Expand sidebar"
           aria-hidden={!collapsed}
           tabIndex={collapsed ? 0 : -1}
-          className={`absolute top-39 left-6 flex size-60 items-center justify-center rounded-full transition-[opacity,background-color] hover:bg-white/15 ${
+          title="Expand sidebar"
+          className={`group absolute top-39 left-6 flex size-60 items-center justify-center rounded-full transition-[opacity,background-color] hover:bg-white/15 focus-visible:bg-white/15 ${
             collapsed ? 'opacity-100 duration-150 delay-75' : 'pointer-events-none opacity-0 duration-100'
           }`}
         >
-          <img src={logo} alt="" className="size-52" />
+          {/* The logo; on hover / focus it swaps for the expand icon. */}
+          <img
+            src={logo}
+            alt=""
+            className="size-52 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
+          />
+          <img
+            src={toggleIcon}
+            alt=""
+            className="absolute size-28 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
         </button>
 
         <span

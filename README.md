@@ -28,6 +28,7 @@ npm run dev                  # http://localhost:5173
    12. `20261125000800_hide_catalog.sql`: hides the built-in sample ("Risse catalog") modules for now; the file shows the one line that brings them back
    13. `20261125000900_unenroll_progression.sql`: unenrolling also clears the student's Recall / Application answers for that module
    14. `20261125001000_recall_once.sql`: Recall and Application are each taken once (one answer per student per question)
+   15. `20261125001100_class_subject.sql`: classes get a subject (the regions of the mentor's Your Space)
 
    (Or, with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.)
 3. **Keys**: *Project Settings → API*. Copy the Project URL and the anon/publishable key into `.env.local`.

@@ -9,12 +9,13 @@ import {
   useUserBadges,
 } from '../data/queries'
 import { useStars } from '../data/learn'
+import { useMasteredCount } from '../data/recall'
 import { badgeArt } from '../lib/badges'
 import type { Project } from '../lib/database.types'
 
 function FeaturedProject({ project }: { project: Project }) {
   return (
-    <article className="relative h-447 w-510 shrink-0 overflow-hidden rounded-card border border-muted bg-paper">
+    <article className="relative h-447 w-510 shrink-0 overflow-hidden rounded-card border border-muted bg-paper transition-[border-color,box-shadow] duration-200 hover:border-orange hover:shadow-glow">
       {project.cover_url ? (
         <img src={project.cover_url} alt="" className="h-328 w-full rounded-card object-cover" />
       ) : (
@@ -39,7 +40,8 @@ export function Profile() {
 
   const badgeById = new Map((badges.data ?? []).map((b) => [b.id, b]))
   const featured = (projects.data ?? []).filter((p) => p.featured)
-  const mastered = stars.data?.length // one star per completed module
+  // Reaching Mastery (after Retention), not earning the star.
+  const mastered = useMasteredCount(stars.data?.map((s) => s.module_id)).data
 
   return (
     <div className="flex h-full">
@@ -86,19 +88,20 @@ export function Profile() {
                 const art = badgeArt(ub.badge_id) ?? badge?.image_url
                 return (
                   <li key={ub.badge_id}>
-                    <figure className="flex w-163 flex-col items-center">
-                      <div className="relative h-166 w-163 overflow-hidden">
+                    {/* Badge size: w-180 / h-185 below (the art is 312×320). Badge ↔ title gap: the figcaption's mt-2. */}
+                    <figure className="flex w-180 flex-col items-center">
+                      <div className="relative h-185 w-180">
                         {art ? (
                           <img
                             src={art}
                             alt={`${badge?.name ?? ub.badge_id} badge`}
-                            className="absolute inset-14 size-[calc(100%-2.8rem)] object-contain drop-shadow-[0_0.4rem_0.8rem_rgb(0_0_0/0.18)]"
+                            className="absolute inset-0 size-full object-contain drop-shadow-[0_0.4rem_0.8rem_rgb(0_0_0/0.18)]"
                           />
                         ) : (
                           <div className="absolute inset-20 rounded-card bg-placeholder" aria-hidden />
                         )}
                       </div>
-                      <figcaption className="text-[1.5rem] leading-[1.2] text-ink">{badge?.name ?? ub.badge_id}</figcaption>
+                      <figcaption className="-mt-6 text-center text-[1.5rem] leading-[1.2] text-ink">{badge?.name ?? ub.badge_id}</figcaption>
                     </figure>
                   </li>
                 )

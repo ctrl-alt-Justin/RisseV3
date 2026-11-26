@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/context'
-import type { Profile } from '../lib/database.types'
+import type { Log, Profile, Project } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 
 /*
@@ -63,6 +63,44 @@ export function useProjects() {
   })
 }
 
+/** Create a project (e.g. from Ask Risse's project picker); resolves with the new project. */
+export function useCreateProject() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (name: string) => must<Project>(await supabase.from('projects').insert({ name: name.trim() }).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/** Pin / archive / feature a project. */
+export function useUpdateProject() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      patch,
+    }: {
+      id: string
+      patch: Partial<Pick<Project, 'pinned' | 'archived' | 'featured'>>
+    }) => must<Project>(await supabase.from('projects').update(patch).eq('id', id).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/** Delete a project. Its logs stay, just without a project. */
+export function useDeleteProject() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      must(await supabase.from('projects').delete().eq('id', id))
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.projects })
+      qc.invalidateQueries({ queryKey: keys.logs })
+    },
+  })
+}
+
 export function useLogs() {
   return useQuery({
     queryKey: keys.logs,
@@ -73,15 +111,37 @@ export function useLogs() {
 export function useCreateLog() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { question: string; projectId: string | null }) => {
+    /** `title` is optional; without one it's derived from the question. */
+    mutationFn: async (input: { question: string; projectId: string | null; title?: string }) => {
       const question = input.question.trim()
+      const title = input.title?.trim() || titleFrom(question)
       return must(
         await supabase
           .from('logs')
-          .insert({ title: titleFrom(question), question, project_id: input.projectId })
+          .insert({ title, question, project_id: input.projectId })
           .select()
           .single(),
       )
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.logs }),
+  })
+}
+
+/** Pin / archive a log (kebab menu in Notebooks). */
+export function useUpdateLog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<Log, 'pinned' | 'archived'>> }) =>
+      must<Log>(await supabase.from('logs').update(patch).eq('id', id).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.logs }),
+  })
+}
+
+export function useDeleteLog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      must(await supabase.from('logs').delete().eq('id', id))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.logs }),
   })

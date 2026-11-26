@@ -1,4 +1,4 @@
-import { Pencil, Trash2, UserPlus, X } from 'lucide-react'
+import { BarChart3, ChevronRight, Pencil, Trash2, UserPlus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import backIcon from '../../assets/figma/lg-back.svg'
@@ -9,12 +9,15 @@ import {
   useAssignableModules,
   useAssignModule,
   useClassDetail,
+  useClasses,
   useDeleteClass,
   useRemoveStudent,
   useUnassignModule,
   useUpdateClass,
   type ClassDetail as Detail,
 } from '../../data/mentor'
+import { classReportQuery, studentReportQuery } from '../../data/mentorReports'
+import { usePrefetch } from '../../lib/usePrefetch'
 
 function ClassTitle({ detail }: { detail: Detail }) {
   const update = useUpdateClass(detail.cls.id)
@@ -24,19 +27,20 @@ function ClassTitle({ detail }: { detail: Detail }) {
   const save = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    update.mutate({ name: name.trim() }, { onSuccess: () => setEditing(false) })
+    setEditing(false)
+    if (name.trim() !== detail.cls.name) update.mutate({ name: name.trim() })
   }
 
   if (editing)
     return (
-      <form onSubmit={save} className="flex items-center gap-14">
+      <form onSubmit={save} className="flex h-50 items-center gap-14">
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
           aria-label="Class name"
-          className="w-700 border-b-2 border-orange bg-transparent font-display text-display leading-none text-ink outline-none"
+          className="h-50 w-700 border-b-2 border-orange bg-transparent p-0 font-display text-display leading-none text-ink outline-none"
         />
         <PillButton type="submit" disabled={update.isPending}>
           Save
@@ -45,7 +49,7 @@ function ClassTitle({ detail }: { detail: Detail }) {
     )
 
   return (
-    <div className="flex min-w-0 items-center gap-12">
+    <div className="flex h-50 min-w-0 items-center gap-12">
       <h1 className="truncate font-display text-display leading-none font-normal text-ink">{detail.cls.name}</h1>
       <button
         type="button"
@@ -60,6 +64,41 @@ function ClassTitle({ detail }: { detail: Detail }) {
         <Pencil className="size-20" />
       </button>
     </div>
+  )
+}
+
+/** The class's subject: its region in Your Space. Saves on Enter or when the field loses focus. */
+function SubjectField({ detail }: { detail: Detail }) {
+  const update = useUpdateClass(detail.cls.id)
+  const classes = useClasses()
+  const [value, setValue] = useState(detail.cls.subject)
+  const subjects = [...new Set((classes.data ?? []).map((c) => c.subject).filter(Boolean))].sort()
+  const save = () => {
+    if (value.trim() !== detail.cls.subject) update.mutate({ subject: value.trim() })
+  }
+  return (
+    <label className="flex h-41 items-center gap-12 text-body text-subtle">
+      Subject
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setValue(detail.cls.subject)
+        }}
+        list="class-subjects"
+        placeholder="Add a subject (e.g. Robotics)"
+        className="h-full w-360 rounded-full border border-muted/70 bg-transparent px-16 text-body text-ink outline-none placeholder:text-muted focus:border-orange"
+      />
+      <datalist id="class-subjects">
+        {subjects.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
+      {update.isPending && <span className="text-caption">Saving…</span>}
+      {update.error && <span className="text-caption text-flame">{update.error.message}</span>}
+    </label>
   )
 }
 
@@ -80,7 +119,7 @@ function AddStudentForm({ classId }: { classId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-16 ml-28">
+    <form onSubmit={submit} className="mt-20 ml-28">
       <div className="flex items-center gap-12">
         <label className="flex h-49 w-500 items-center gap-10 rounded-full border border-muted bg-white px-18 focus-within:border-orange focus-within:ring-2 focus-within:ring-orange/20">
           <UserPlus className="size-20 shrink-0 text-muted" aria-hidden />
@@ -111,6 +150,7 @@ function AddStudentForm({ classId }: { classId: string }) {
 
 function Roster({ detail }: { detail: Detail }) {
   const remove = useRemoveStudent(detail.cls.id)
+  const prefetch = usePrefetch()
 
   if (detail.students.length === 0)
     return <p className="mt-8 ml-28 text-body text-muted">No students yet. Add them by the email they signed up with.</p>
@@ -133,13 +173,25 @@ function Roster({ detail }: { detail: Detail }) {
           {detail.students.map((s) => (
             <tr key={s.id} className="group">
               <td className="rounded-l-card bg-white py-14 pl-28 shadow-[inset_0_0_0_0.1rem_var(--color-chip)]">
-                <div className="flex items-center gap-14">
+                {/* Opens the student's profile and progress */}
+                <Link
+                  to={`/classes/${detail.cls.id}/students/${s.id}`}
+                  {...prefetch(() => studentReportQuery(detail.cls.id, s.id))}
+                  title="View profile and progress"
+                  className="group/student flex items-center gap-14 rounded-control focus-visible:outline-2 focus-visible:outline-orange"
+                >
                   <Avatar url={s.avatar_url} name={s.full_name || s.email} className="size-40 rounded-full text-body" />
                   <span className="min-w-0">
-                    <span className="block truncate text-body text-ink">{s.full_name || 'Unnamed student'}</span>
+                    <span className="block truncate text-body text-ink group-hover/student:text-orange">
+                      {s.full_name || 'Unnamed student'}
+                    </span>
                     <span className="block truncate text-caption text-muted">{s.email}</span>
                   </span>
-                </div>
+                  <ChevronRight
+                    className="size-18 shrink-0 text-muted opacity-0 transition-opacity group-hover/student:opacity-100"
+                    aria-hidden
+                  />
+                </Link>
               </td>
               {detail.modules.map((m) => {
                 const e = detail.progress.get(`${s.id}:${m.id}`)
@@ -264,6 +316,7 @@ export function ClassDetail() {
   const navigate = useNavigate()
   const detail = useClassDetail(classId)
   const del = useDeleteClass()
+  const prefetch = usePrefetch()
 
   return (
     <div className="relative flex h-full flex-col">
@@ -271,7 +324,7 @@ export function ClassDetail() {
         icon={backIcon}
         label="Back to classes"
         onClick={() => navigate('/classes')}
-        className="absolute top-24 -left-22 rotate-90"
+        className="absolute top-[57px] -left-[30px] rotate-90"
       />
 
       {detail.isPending ? (
@@ -288,18 +341,31 @@ export function ClassDetail() {
         </div>
       ) : (
         <>
-          <header className="flex h-150 items-start justify-between pt-63 pl-10">
-            <ClassTitle key={detail.data.cls.name} detail={detail.data} />
+          {/* Title (same spot as other pages), then the subject, then breathing room before Students */}
+          <header className="flex shrink-0 items-start justify-between gap-24 pt-63 pb-36 pl-10">
+            <div className="flex min-w-0 flex-col gap-22">
+              <ClassTitle key={detail.data.cls.name} detail={detail.data} />
+              <SubjectField key={detail.data.cls.subject} detail={detail.data} />
+            </div>
+            <div className="mt-8 mr-8 flex items-center gap-8">
+            <Link
+              to={`/classes/${classId}/insights`}
+              {...prefetch(() => classReportQuery(classId))}
+              className="flex h-44 items-center gap-8 rounded-full bg-orange px-20 text-body text-paper hover:bg-flame"
+            >
+              <BarChart3 className="size-18" aria-hidden /> Data &amp; analysis
+            </Link>
             <button
               type="button"
               onClick={() => {
                 if (window.confirm(`Delete “${detail.data!.cls.name}”? Students keep their own progress.`))
                   del.mutate(classId, { onSuccess: () => navigate('/classes') })
               }}
-              className="mt-8 mr-8 flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame"
+              className="flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame"
             >
               <Trash2 className="size-18" /> Delete class
             </button>
+            </div>
           </header>
 
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_46rem] grid-rows-[minmax(0,1fr)] gap-40">

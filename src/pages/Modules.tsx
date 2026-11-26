@@ -8,6 +8,9 @@ import starOutlineIcon from '../assets/figma/icon-star-outline.svg'
 import binocularsIcon from '../assets/figma/md-binoculars.svg'
 import sortIcon from '../assets/figma/md-sort.svg'
 import { EnrolledCarousel } from '../components/EnrolledCarousel'
+import { moduleDetailQuery } from '../data/learn'
+import { usePrefetch } from '../lib/usePrefetch'
+import { FilterMenu, matches, SearchToggle, sortBy, SortMenu, type SortOption } from '../components/ListControls'
 import {
   ErrorState,
   IconButton,
@@ -28,6 +31,25 @@ import {
 } from '../data/queries'
 import type { Module } from '../lib/database.types'
 
+const LEVEL_ORDER: Record<Module['level'], number> = { Beginner: 0, Intermediate: 1, Advanced: 2 }
+
+const MODULE_SORTS: SortOption<Module>[] = [
+  { id: 'default', label: 'Recommended', compare: (a, b) => a.sort_order - b.sort_order },
+  { id: 'az', label: 'Title A–Z', compare: (a, b) => a.title.localeCompare(b.title) },
+  { id: 'za', label: 'Title Z–A', compare: (a, b) => b.title.localeCompare(a.title) },
+  { id: 'easy', label: 'Beginner first', compare: (a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] },
+  { id: 'hard', label: 'Advanced first', compare: (a, b) => LEVEL_ORDER[b.level] - LEVEL_ORDER[a.level] },
+  { id: 'short', label: 'Fewest steps', compare: (a, b) => a.step_count - b.step_count },
+  { id: 'long', label: 'Most steps', compare: (a, b) => b.step_count - a.step_count },
+]
+
+const MODULE_FILTERS = [
+  { id: 'Beginner', label: 'Beginner' },
+  { id: 'Intermediate', label: 'Intermediate' },
+  { id: 'Advanced', label: 'Advanced' },
+  { id: 'badge', label: 'Earns a badge' },
+]
+
 function ModuleRow({
   module,
   badgeName,
@@ -40,6 +62,7 @@ function ModuleRow({
   const [open, setOpen] = useState(false)
   const enroll = useEnroll()
   const toggleFavorite = useToggleFavorite()
+  const prefetch = usePrefetch()
 
   return (
     <li
@@ -52,11 +75,11 @@ function ModuleRow({
 
         <div className="ml-36 w-414 shrink-0 pt-16">
           <h3 className="truncate text-heading leading-[1.2] text-ink">
-            <Link to={`/modules/${module.id}`} className="hover:text-flame focus-visible:outline-2 focus-visible:outline-orange">
+            <Link to={`/modules/${module.id}`} {...prefetch(() => moduleDetailQuery(module.id))} className="hover:text-flame focus-visible:outline-2 focus-visible:outline-orange">
               {module.title}
             </Link>
           </h3>
-          <div className="mt-6 flex items-center gap-14">
+          <div className="mt-14 flex items-center gap-22">
             <LevelTag level={module.level} />
             <span className="text-caption leading-[1.2] text-ink">{module.step_count} Learning Steps</span>
           </div>
@@ -103,6 +126,9 @@ export function Modules() {
   const favorites = useFavorites()
   const badges = useBadges()
   const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<string[]>([])
+  const [sort, setSort] = useState(MODULE_SORTS[0].id)
 
   const byId = useMemo(() => new Map((modules.data ?? []).map((m) => [m.id, m])), [modules.data])
   const badgeNames = useMemo(() => new Map((badges.data ?? []).map((b) => [b.id, b.name])), [badges.data])
@@ -113,9 +139,21 @@ export function Modules() {
     const m = byId.get(e.module_id)
     return m ? [{ module: m, enrollment: e }] : []
   })
-  const explore = (modules.data ?? []).filter(
-    (m) => !enrolledIds.has(m.id) && (!favoritesOnly || favoriteIds.has(m.id)),
+  // Levels ticked in the filter are OR'd together; "Earns a badge" narrows further.
+  const levels = filters.filter((f) => f !== 'badge')
+  const explore = sortBy(
+    (modules.data ?? []).filter(
+      (m) =>
+        !enrolledIds.has(m.id) &&
+        (!favoritesOnly || favoriteIds.has(m.id)) &&
+        (!levels.length || levels.includes(m.level)) &&
+        (!filters.includes('badge') || !!m.badge_id) &&
+        matches(query, m.title, m.topic, m.skills),
+    ),
+    MODULE_SORTS,
+    sort,
   )
+  const narrowed = !!query.trim() || filters.length > 0
 
   const loading = modules.isPending || enrollments.isPending
   const error = modules.error ?? enrollments.error
@@ -123,6 +161,7 @@ export function Modules() {
   return (
     <div className="-ml-13 flex h-full flex-col">
       <PageHeader
+        className="ml-13"
         title="Currently Enrolled"
         actions={
           <>
@@ -160,16 +199,32 @@ export function Modules() {
             </p>
           )}
 
-          <div className="mt-41 flex h-44 items-center justify-between">
-            <SectionLabel>Explore</SectionLabel>
+          <div className="relative z-10 mt-41 flex h-44 items-center justify-between">
+            {/*
+              Explore sits on the same centre line as the three icons on the right (the row is h-44,
+              the icons' height). The icons' artwork sits ~1 px below their box centre, so the label
+              is nudged down to match: translate-y-[0.1rem] = 1 px (raise/lower it to fine-tune).
+              Left indent: ml-40 (px) — other section labels keep theirs.
+            */}
+            <div className="flex h-44 translate-y-[0.1rem] items-center">
+              <SectionLabel indent="ml-40">Explore</SectionLabel>
+            </div>
             <div className="mr-17 flex items-center gap-9">
-              <IconButton icon={binocularsIcon} size={44} label="Search modules" />
-              <IconButton icon={filterIcon} size={44} label="Filter" />
-              <IconButton icon={sortIcon} size={44} label="Sort" />
+              <SearchToggle
+                icon={binocularsIcon}
+                size={44}
+                label="Search modules"
+                placeholder="Search titles, topics, skills…"
+                value={query}
+                onChange={setQuery}
+              />
+              <FilterMenu icon={filterIcon} size={44} options={MODULE_FILTERS} value={filters} onChange={setFilters} />
+              <SortMenu icon={sortIcon} size={44} options={MODULE_SORTS} value={sort} onChange={setSort} />
             </div>
           </div>
 
-          <ul className="-mx-14 mt-7 mb-75 flex min-h-0 flex-1 flex-col gap-25 overflow-y-auto px-14 pt-10 pb-15">
+          {/* Padding gives the hover glow (25 px blur) room inside the scroll area; the negative margins keep the cards where they were. */}
+          <ul className="-mx-30 -mt-20 mb-60 flex min-h-0 flex-1 flex-col gap-25 overflow-y-auto px-30 pt-24 pb-30">
             {explore.map((m) => (
               <ModuleRow
                 key={m.id}
@@ -180,7 +235,9 @@ export function Modules() {
             ))}
             {explore.length === 0 && (
               <li className="py-40 text-center text-body text-muted">
-                {favoritesOnly
+                {narrowed
+                  ? 'No modules match your search or filters.'
+                  : favoritesOnly
                   ? 'No favorite modules yet. Tap ☆ on a module to add it.'
                   : 'You’re enrolled in every module. Nice work!'}
               </li>

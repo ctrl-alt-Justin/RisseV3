@@ -1,19 +1,26 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
-/** Page title row: display-font heading on the left, actions on the right. */
+/**
+ * Page title row: display-font heading on the left, actions on the right.
+ * The title sits exactly where "Your Space" does on Home (top 63, left 389 of
+ * the frame with the sidebar open), so titles don't jump between pages.
+ */
 export function PageHeader({
   title,
   actions,
   tone = 'dark',
+  className = '',
 }: {
   title: string
   actions?: ReactNode
   tone?: 'dark' | 'light'
+  /** e.g. to cancel a page wrapper's negative margin, keeping the title in place */
+  className?: string
 }) {
   return (
-    <header className="flex h-150 items-start justify-between pt-63">
+    <header className={`flex h-150 items-start justify-between pt-63 ${className}`}>
       <h1
-        className={`mt-6 ml-10 font-display text-display leading-none font-normal whitespace-nowrap ${
+        className={`ml-10 font-display text-display leading-none font-normal whitespace-nowrap ${
           tone === 'light' ? 'text-white' : 'text-ink'
         }`}
       >
@@ -25,9 +32,18 @@ export function PageHeader({
 }
 
 /** Orange bold section label, with an optional grey count. */
-export function SectionLabel({ children, count }: { children: ReactNode; count?: number }) {
+export function SectionLabel({
+  children,
+  count,
+  indent = 'ml-28',
+}: {
+  children: ReactNode
+  count?: number
+  /** Left indent class (default ml-28 = 28 px). */
+  indent?: string
+}) {
   return (
-    <h2 className="ml-28 text-body leading-[1.2] font-bold text-orange">
+    <h2 className={`${indent} text-body leading-[1.2] font-bold text-orange`}>
       {children}
       {count !== undefined && <span className="ml-14 font-normal text-muted">({count})</span>}
     </h2>

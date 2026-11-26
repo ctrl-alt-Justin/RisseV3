@@ -39,6 +39,10 @@ export type Project = {
   tags: string[]
   cover_url: string | null
   featured: boolean
+  /** Pinned projects sort above the rest in Notebooks. */
+  pinned: boolean
+  /** Archived projects are hidden from the main Projects grid. */
+  archived: boolean
   created_at: string
 }
 
@@ -48,6 +52,10 @@ export type Log = {
   project_id: string | null
   title: string
   question: string
+  /** Pinned logs sort above the rest in Notebooks. */
+  pinned: boolean
+  /** Archived logs are hidden from the main Logs list. */
+  archived: boolean
   created_at: string
 }
 
@@ -111,7 +119,7 @@ export type ModuleRelation = { module_id: string; other_id: string; kind: Module
 export type LessonPrerequisite = { lesson_id: string; requires_id: string }
 export type LessonProgress = { user_id: string; lesson_id: string; completed_at: string }
 
-export type Class = { id: string; mentor_id: string; name: string; description: string; created_at: string }
+export type Class = { id: string; mentor_id: string; name: string; subject: string; description: string; created_at: string }
 export type ClassMember = { class_id: string; student_id: string; added_at: string }
 export type ClassModule = { class_id: string; module_id: string; assigned_at: string }
 
@@ -148,7 +156,12 @@ export type RecallResponse = {
   stage: Stage
   correct: boolean
   response: Answer | null
+  /** Active time spent on this question, for mentors (null for answers saved before the timer). */
+  time_ms: number | null
 }
+
+/** Active seconds a student has spent on a lesson page (mentor insight). */
+export type LessonTime = { user_id: string; lesson_id: string; seconds: number; updated_at: string }
 
 export type UserConcept = { user_id: string; concept_id: string; status: ConceptStatus; updated_at: string }
 export type UserSkill = { user_id: string; skill: string; created_at: string }
@@ -177,8 +190,17 @@ export type Database = {
       recall_cards: Table<RecallCard, { module_id: string } & Partial<Omit<RecallCard, 'module_id'>>>
       recall_responses: Table<
         RecallResponse,
-        { module_id: string; card_key: string; answer: string; stage: Stage; correct: boolean; response: Answer }
+        {
+          module_id: string
+          card_key: string
+          answer: string
+          stage: Stage
+          correct: boolean
+          response: Answer
+          time_ms?: number | null
+        }
       >
+      lesson_time: Table<LessonTime, { lesson_id: string; seconds: number }>
       class_modules: Table<ClassModule, { class_id: string; module_id: string; assigned_at?: string }>
     }
     Views: Record<never, never>
@@ -186,6 +208,7 @@ export type Database = {
       load_demo_data: { Args: Record<string, never>; Returns: undefined }
       add_student_by_email: { Args: { p_class: string; p_email: string }; Returns: Profile }
       unenroll_module: { Args: { p_module: string }; Returns: undefined }
+      add_lesson_time: { Args: { p_lesson: string; p_seconds: number }; Returns: undefined }
       save_star_positions: { Args: { p: { module_id: string; x: number; y: number }[] }; Returns: undefined }
     }
     Enums: {
