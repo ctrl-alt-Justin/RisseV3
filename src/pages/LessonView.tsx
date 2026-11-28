@@ -1,6 +1,7 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Circle, EllipsisVertical, Lock, Sparkles, Star } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { CheckCircle2, ChevronLeft, ChevronRight, Circle, EllipsisVertical, FlaskConical, Lock, Sparkles, Star } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useAuth } from '../auth/context'
 import mascot from '../assets/figma/mascot.webp'
 import { ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
@@ -12,6 +13,13 @@ import { useCompleteLesson, useModuleDetail, useOpenLesson, type ModuleDetail } 
 import { useLessonTimer } from '../data/studyTime'
 import { useModulePlugins } from '../data/modulePlugins'
 import { useFavorites, useToggleFavorite } from '../data/queries'
+import { useExperimentalMode } from '../experimental/useExperimentalMode'
+
+const ExperimentalLessonView = lazy(() =>
+  import('../experimental/ExperimentalLessonView').then((m) => ({
+    default: m.ExperimentalLessonView,
+  })),
+)
 
 /*
  * A lesson (MODULES_1): one white panel in a soft gold frame — back, "Module",
@@ -94,6 +102,8 @@ function LessonsMenu({ data, currentId, moduleId }: { data: ModuleDetail; curren
 export function LessonView() {
   const { moduleId = '', lessonId = '' } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const { enabled: experimentalMode, toggle: toggleExperimentalMode } = useExperimentalMode()
   const detail = useModuleDetail(moduleId)
   const openLesson = useOpenLesson(moduleId)
   const complete = useCompleteLesson(moduleId)
@@ -235,6 +245,22 @@ export function LessonView() {
                       </>
                     )}
                     <div className="flex items-center gap-6">
+                      {status !== 'locked' && (
+                        <button
+                          type="button"
+                          aria-pressed={experimentalMode}
+                          onClick={toggleExperimentalMode}
+                          title={experimentalMode ? 'Switch back to classic lesson view' : 'Try interactive lesson beta'}
+                          className={`inline-flex h-34 items-center gap-6 rounded-full border px-12 text-tiny transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange ${
+                            experimentalMode
+                              ? 'border-orange/45 bg-gold/20 font-semibold text-flame'
+                              : 'border-chip bg-white/80 text-subtle hover:border-orange/50 hover:text-ink'
+                          }`}
+                        >
+                          <FlaskConical className="size-14 shrink-0" />
+                          <span className="whitespace-nowrap">Interactive (Beta)</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label={favorite ? 'Remove module from favorites' : 'Add module to favorites'}
@@ -285,7 +311,13 @@ export function LessonView() {
                     </ul>
                   </div>
                 ) : lesson.content ? (
-                  <RichTextView key={lesson.id} value={lesson.content} />
+                  experimentalMode ? (
+                    <Suspense fallback={<LoadingState label="Loading interactive view…" />}>
+                      <ExperimentalLessonView key={lesson.id} lesson={lesson} userId={user?.id ?? 'guest'} />
+                    </Suspense>
+                  ) : (
+                    <RichTextView key={lesson.id} value={lesson.content} />
+                  )
                 ) : (
                   <p className="text-body text-muted">Your mentor hasn’t written this lesson yet.</p>
                 )}
