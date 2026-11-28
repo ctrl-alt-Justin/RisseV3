@@ -1,11 +1,11 @@
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, EllipsisVertical, FlaskConical, Lock, Sparkles, Star } from 'lucide-react'
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/context'
 import mascot from '../assets/figma/mascot.webp'
 import { ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
-import { LessonChat } from '../components/RisseChat'
+import { useRisseTransition } from '../components/risseTransition'
 import { ScribbyDoLink } from '../components/ScribbyDoLink'
 import { useOptionalScribbySplit } from '../components/scribbySplit'
 import { ErrorState, LoadingState, PillButton } from '../components/ui'
@@ -30,8 +30,8 @@ const ExperimentalLessonView = lazy(() =>
 
 const TAG_COLORS = { Beginner: 'bg-gold', Intermediate: 'bg-pink', Advanced: 'bg-indigo' } as const
 
-/** Frame offsets (design px) from the main content box: closed = Module_1, open = Module_2. */
-const FRAME = { closed: -46, open: 489, right: -43 }
+/** Frame offsets (design px) from the main content box. */
+const FRAME = { closed: -46, right: -43 }
 
 function LessonsMenu({ data, currentId, moduleId }: { data: ModuleDetail; currentId: string; moduleId: string }) {
   const [open, setOpen] = useState(false)
@@ -111,12 +111,7 @@ export function LessonView() {
   const toggleFavorite = useToggleFavorite()
   const favorite = !!favorites.data?.some((f) => f.module_id === moduleId)
   const [celebrate, setCelebrate] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
-  const [chatWide, setChatWide] = useState(false)
-  const closeChat = useCallback(() => {
-    setChatOpen(false)
-    setChatWide(false)
-  }, [])
+  const { openAskRisse, isTransitioning } = useRisseTransition()
   const opened = useRef<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -156,39 +151,17 @@ export function LessonView() {
   const go = (id: string) => navigate(`/modules/${moduleId}/lessons/${id}`)
   const split = useOptionalScribbySplit()
   const isSplit = split?.mode === 'split'
-  const showChat = chatOpen && lesson && status !== 'locked'
   const tag = data?.module.topics?.[0] || data?.module.topic || data?.module.level
 
   return (
     <div className="relative h-full">
       <ModuleBackdrop />
 
-      {/* MODULES_2: chat column, left of the lesson */}
-      {showChat && (
-        <div
-          className={`absolute top-0 bottom-36 -left-29 z-10 motion-safe:animate-[recall-pop_200ms_ease-out] ${
-            chatWide ? 'right-0' : 'w-495'
-          }`}
-        >
-          <LessonChat
-            key={lesson.id}
-            lessonId={lesson.id}
-            lessonTitle={lesson.title}
-            expanded={chatWide}
-            onToggleExpand={() => setChatWide((w) => !w)}
-            onClose={closeChat}
-          />
-        </div>
-      )}
-
       {/* The lesson panel (soft gold frame + white card) */}
       <div
-        aria-hidden={Boolean(showChat && chatWide)}
-        className={`absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,right,opacity] duration-500 ease-out ${
-          showChat && chatWide ? 'pointer-events-none opacity-0' : 'opacity-100'
-        }`}
+        className="absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,right,opacity] duration-500 ease-out"
         style={{
-          left: `${(showChat ? FRAME.open : (isSplit ? 12 : FRAME.closed)) / 10}rem`,
+          left: `${(isSplit ? 12 : FRAME.closed) / 10}rem`,
           right: `${(isSplit ? 12 : FRAME.right) / 10}rem`,
         }}
       >
@@ -282,11 +255,7 @@ export function LessonView() {
               <div
                 ref={scrollRef}
                 className={`lesson-prose min-h-0 flex-1 overflow-y-auto pt-56 ${
-                  isSplit
-                    ? 'pr-32 pb-84 pl-40'
-                    : chatOpen
-                      ? 'is-compact pr-60 pb-60 pl-86'
-                      : 'pr-86 pb-96 pl-86'
+                  isSplit ? 'pr-32 pb-84 pl-40' : 'pr-86 pb-96 pl-86'
                 }`}
               >
                 {status === 'locked' ? (
@@ -366,13 +335,19 @@ export function LessonView() {
       </div>
 
       {/* Floating RisseCharacter (AI chat launcher) — zero layout footprint */}
-      {!chatOpen && lesson && status !== 'locked' && (
+      {lesson && status !== 'locked' && (
         <button
           type="button"
-          aria-label="Chat with Risse"
-          title="Chat with Risse"
-          onClick={() => setChatOpen(true)}
-          className={`group pointer-events-auto absolute z-30 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange ${
+          aria-label="Ask Risse"
+          title="Ask Risse"
+          disabled={isTransitioning}
+          onClick={(e) =>
+            openAskRisse(e.currentTarget, {
+              lessonId: lesson.id,
+              lessonTitle: lesson.title,
+            })
+          }
+          className={`group pointer-events-auto absolute z-20 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange ${
             isSplit ? 'right-18 bottom-18 size-68' : 'right-24 bottom-24 size-84'
           }`}
         >

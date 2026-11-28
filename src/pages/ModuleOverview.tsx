@@ -5,8 +5,10 @@ import kebabIcon from '../assets/figma/icon-kebab.svg'
 import starFilledIcon from '../assets/figma/icon-star-filled.svg'
 import starOutlineIcon from '../assets/figma/icon-star-outline.svg'
 import backIcon from '../assets/figma/lg-back.svg'
+import mascot from '../assets/figma/mascot.webp'
 import { LessonGraph, ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
+import { useRisseTransition } from '../components/risseTransition'
 import { ErrorState, IconButton, LoadingState } from '../components/ui'
 import { ScribbyDoLink } from '../components/ScribbyDoLink'
 import { useOptionalScribbySplit } from '../components/scribbySplit'
@@ -159,6 +161,7 @@ export function ModuleOverview() {
   const toggleFavorite = useToggleFavorite()
   const favorite = !!favorites.data?.some((f) => f.module_id === moduleId)
   const isSplit = useOptionalScribbySplit()?.mode === 'split'
+  const { openAskRisse, isTransitioning } = useRisseTransition()
 
   return (
     <div className="relative h-full">
@@ -240,6 +243,27 @@ export function ModuleOverview() {
           <div className="absolute top-229 right-24">
             <InfoCard detail={detail.data} />
           </div>
+
+          {/* Floating RisseCharacter (AI chat launcher) */}
+          <button
+            type="button"
+            aria-label="Ask Risse"
+            title="Ask Risse"
+            disabled={isTransitioning}
+            onClick={(e) => openAskRisse(e.currentTarget, { moduleId })}
+            className={`group absolute z-20 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange ${
+              isSplit ? 'right-18 bottom-18 size-68' : 'right-24 bottom-24 size-84'
+            }`}
+          >
+            <span className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-night/90 px-10 py-3 text-tiny font-medium text-paper opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              Ask Risse
+            </span>
+            <img
+              src={mascot}
+              alt=""
+              className="size-full drop-shadow-[0_0.6rem_1rem_rgb(0_0_0/0.25)] transition-[transform,filter] duration-200 ease-out group-hover:scale-110 group-hover:drop-shadow-[0_0.8rem_1.4rem_rgb(0_0_0/0.35)] group-focus-visible:scale-110"
+            />
+          </button>
         </>
       )}
     </div>

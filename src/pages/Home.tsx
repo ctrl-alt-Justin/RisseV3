@@ -7,6 +7,7 @@ import mascot from '../assets/figma/mascot.webp'
 import { SIDEBAR_MOTION } from '../components/motion'
 import { NotificationBell } from '../components/NotificationBell'
 import { RecallPopup } from '../components/RecallPopup'
+import { useRisseTransition } from '../components/risseTransition'
 import { StarArt } from '../components/StarArt'
 import { IconButton } from '../components/ui'
 import { useLayout } from '../components/useLayout'
@@ -111,6 +112,7 @@ function ConceptStar({
 export function Home() {
   const { collapsed } = useLayout()
   const navigate = useNavigate()
+  const { openAskRisse, isTransitioning } = useRisseTransition()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const setQuery = (value: string) => setParams(value ? { q: value } : {}, { replace: true })
@@ -335,7 +337,8 @@ export function Home() {
           type="button"
           aria-label="Ask Risse"
           title="Ask Risse"
-          onClick={() => navigate('/notebooks/ask')}
+          disabled={isTransitioning}
+          onClick={(e) => openAskRisse(e.currentTarget)}
           className="group absolute right-69 bottom-24 size-122 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
           <img

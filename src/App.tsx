@@ -48,6 +48,7 @@ export default function App() {
               </Route>
               <Route element={<AppLayout />}>
                 <Route element={<RoleGate role="student" />}>
+                  <Route path="ask" element={<AskRisse />} />
                   <Route path="notebooks" element={<Notebooks />} />
                   <Route path="notebooks/ask" element={<AskRisse />} />
                   <Route path="notebooks/logs/:logId" element={<LogView />} />

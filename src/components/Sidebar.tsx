@@ -58,7 +58,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
   return (
     <aside
-      className={`absolute top-36 bottom-37 left-32 z-20 flex flex-col rounded-panel bg-orange shadow-glow transition-[width] ${SIDEBAR_MOTION} ${
+      className={`absolute top-36 bottom-37 left-32 z-40 flex flex-col rounded-panel bg-orange shadow-glow transition-[width] ${SIDEBAR_MOTION} ${
         collapsed ? 'w-71' : 'w-280'
       }`}
     >

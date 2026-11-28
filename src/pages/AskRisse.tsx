@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import backIcon from '../assets/figma/lg-back.svg'
 import attachIcon from '../assets/figma/icon-attach.svg'
 import sendIcon from '../assets/figma/icon-send.svg'
@@ -15,6 +15,8 @@ import { MAX_QUESTION, type TutorDraft, type TutorMode, type TutorTurn } from '.
 /** LOGS_0 — "Ask Risse": the start screen for a new log. */
 export function AskRisse() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const fromMascot = Boolean((location.state as { fromMascot?: boolean } | null)?.fromMascot)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [question, setQuestion] = useState('')
@@ -73,11 +75,19 @@ export function AskRisse() {
         onClick={() => navigate(-1)}
         className="absolute top-92 -left-22 rotate-90"
       />
-      <h1 className="text-center text-[4.045rem] leading-[1.2] text-ink">Where will curiosity take you{name ? `, ${name}` : ''}?</h1>
+      <h1
+        className={`text-center text-[4.045rem] leading-[1.2] text-ink ${
+          fromMascot ? 'motion-safe:animate-[risse-ask-reveal_260ms_cubic-bezier(0.22,1,0.36,1)_both]' : ''
+        }`}
+      >
+        Where will curiosity take you{name ? `, ${name}` : ''}?
+      </h1>
 
       <form
         onSubmit={submit}
-        className="relative mt-62 h-154 w-[calc(100%-2.4rem)] rounded-panel border-[0.15rem] border-paper bg-linear-to-b from-paper from-[14.61%] to-[#fdebc7] shadow-[0_0_1rem_0_rgb(0_0_0/0.25)] focus-within:border-orange/60"
+        className={`relative mt-62 h-154 w-[calc(100%-2.4rem)] rounded-panel border-[0.15rem] border-paper bg-linear-to-b from-paper from-[14.61%] to-[#fdebc7] shadow-[0_0_1rem_0_rgb(0_0_0/0.25)] focus-within:border-orange/60 ${
+          fromMascot ? 'motion-safe:animate-[risse-ask-reveal_260ms_cubic-bezier(0.22,1,0.36,1)_60ms_both]' : ''
+        }`}
       >
         <label htmlFor="ask-risse" className="sr-only">
           Ask Risse
