@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { computeRadialMetrics } from '../src/components/risseTransition.ts'
+import {
+  computeRadialMetrics,
+  resolveReturnTarget,
+} from '../src/components/risseTransition.ts'
 
 describe('computeRadialMetrics for radial Ask Risse reveal', () => {
   it('computes exact mascot center and full-coverage radius in 1920x1080 fullscreen', () => {
@@ -32,5 +35,22 @@ describe('computeRadialMetrics for radial Ask Risse reveal', () => {
     assert.ok(cx > 0 && cx < 1280)
     assert.ok(cy > 0 && cy < 800)
     assert.ok(maxRadius > Math.hypot(cx, cy))
+  })
+})
+
+describe('resolveReturnTarget for reverse Ask Risse collapse', () => {
+  it('uses browser back when prior history exists', () => {
+    assert.deepEqual(resolveReturnTarget('/modules/m1', 3, '/'), { type: 'back' })
+  })
+
+  it('falls back to stored returnPath or fallbackPath when opened directly', () => {
+    assert.deepEqual(resolveReturnTarget('/modules/m1/lessons/l1', 1, '/'), {
+      type: 'path',
+      path: '/modules/m1/lessons/l1',
+    })
+    assert.deepEqual(resolveReturnTarget(null, 1, '/'), {
+      type: 'path',
+      path: '/',
+    })
   })
 })

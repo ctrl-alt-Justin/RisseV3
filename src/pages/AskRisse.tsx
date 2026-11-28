@@ -5,6 +5,7 @@ import attachIcon from '../assets/figma/icon-attach.svg'
 import sendIcon from '../assets/figma/icon-send.svg'
 import { ProjectPicker } from '../components/ProjectPicker'
 import { RisseChat } from '../components/RisseChat'
+import { useRisseTransition } from '../components/risseTransition'
 import { AttachmentStatus, TutorModePicker } from '../components/TutorControls'
 import { IconButton } from '../components/ui'
 import { useCreateLog, useProfile } from '../data/queries'
@@ -16,6 +17,7 @@ import { MAX_QUESTION, type TutorDraft, type TutorMode, type TutorTurn } from '.
 export function AskRisse() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { closeAskRisse, isTransitioning } = useRisseTransition()
   const fromMascot = Boolean((location.state as { fromMascot?: boolean } | null)?.fromMascot)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -57,7 +59,13 @@ export function AskRisse() {
   if (initialDraft) return (
     <div className="flex h-full min-h-0 flex-col gap-20 pt-30 pb-24">
       <header className="flex items-center gap-18">
-        <IconButton icon={backIcon} label="Back" onClick={() => navigate(-1)} className="rotate-90" />
+        <IconButton
+          icon={backIcon}
+          label="Back"
+          disabled={isTransitioning}
+          onClick={() => closeAskRisse('/')}
+          className="rotate-90"
+        />
         <h1 className="text-heading text-ink">Ask Risse</h1>
       </header>
       <div className="min-h-0 flex-1 rounded-card bg-white/60 p-24 shadow-card">
@@ -72,7 +80,8 @@ export function AskRisse() {
       <IconButton
         icon={backIcon}
         label="Back"
-        onClick={() => navigate(-1)}
+        disabled={isTransitioning}
+        onClick={() => closeAskRisse('/')}
         className="absolute top-92 -left-22 rotate-90"
       />
       <h1

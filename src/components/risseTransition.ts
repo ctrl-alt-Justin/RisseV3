@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react'
 export type RisseNavState = Record<string, unknown>
 
 export interface RadialOverlayState {
-  phase: 'idle' | 'expanding' | 'fading'
+  phase: 'idle' | 'expanding' | 'fading' | 'covering' | 'recentering' | 'shrinking'
   cx: number
   cy: number
   radius: number
@@ -35,8 +35,18 @@ export function computeRadialMetrics(
   return { cx, cy, maxRadius }
 }
 
+export function resolveReturnTarget(
+  returnPath: string | null,
+  historyLength: number,
+  fallbackPath = '/',
+): { type: 'back' } | { type: 'path'; path: string } {
+  if (historyLength > 1) return { type: 'back' }
+  return { type: 'path', path: returnPath || fallbackPath }
+}
+
 export interface RisseTransitionContextValue {
   openAskRisse: (originEl?: HTMLElement | null, navState?: RisseNavState) => void
+  closeAskRisse: (fallbackPath?: string) => void
   isTransitioning: boolean
 }
 
@@ -49,6 +59,15 @@ export function useRisseTransition(): RisseTransitionContextValue {
     openAskRisse: () => {
       if (typeof window !== 'undefined') {
         window.location.assign('/ask')
+      }
+    },
+    closeAskRisse: (fallbackPath = '/') => {
+      if (typeof window !== 'undefined') {
+        if (window.history.length > 1) {
+          window.history.back()
+        } else {
+          window.location.assign(fallbackPath)
+        }
       }
     },
     isTransitioning: false,

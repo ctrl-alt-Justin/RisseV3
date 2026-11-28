@@ -335,6 +335,7 @@ export function Home() {
         {/* Risse guide → Ask Risse (LOGS_0) */}
         <button
           type="button"
+          data-risse-mascot
           aria-label="Ask Risse"
           title="Ask Risse"
           disabled={isTransitioning}

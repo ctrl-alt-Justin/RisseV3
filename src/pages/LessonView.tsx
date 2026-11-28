@@ -338,6 +338,7 @@ export function LessonView() {
       {lesson && status !== 'locked' && (
         <button
           type="button"
+          data-risse-mascot
           aria-label="Ask Risse"
           title="Ask Risse"
           disabled={isTransitioning}

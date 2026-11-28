@@ -247,6 +247,7 @@ export function ModuleOverview() {
           {/* Floating RisseCharacter (AI chat launcher) */}
           <button
             type="button"
+            data-risse-mascot
             aria-label="Ask Risse"
             title="Ask Risse"
             disabled={isTransitioning}
