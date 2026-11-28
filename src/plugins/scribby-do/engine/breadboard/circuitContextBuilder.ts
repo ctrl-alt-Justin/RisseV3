@@ -147,9 +147,11 @@ export function buildCircuitContextSnapshot(
       }
     } else if (c.type === 'led') {
       polarity = { positiveTerminal: 'anode', negativeTerminal: 'cathode' };
-      if (evaluation.ledLit) {
+      const isLedLit = evaluation.litLedIds.has(c.id);
+      const isLedBurnedOut = evaluation.burnedOutLedIds.has(c.id);
+      if (isLedLit) {
         stateSummary = 'ILLUMINATED: Receiving correct DC voltage through current-limiting resistor';
-      } else if (evaluation.ledBurnedOut) {
+      } else if (isLedBurnedOut) {
         stateSummary = 'BURNED OUT: Connected directly to battery voltage without a resistor in series';
       } else {
         const anode = c.terminals['anode'];
@@ -179,8 +181,8 @@ export function buildCircuitContextSnapshot(
       terminals: termMap,
       polarity,
       state: {
-        isLit: c.type === 'led' ? evaluation.ledLit : undefined,
-        isBurnedOut: c.type === 'led' ? evaluation.ledBurnedOut : undefined,
+        isLit: c.type === 'led' ? evaluation.litLedIds.has(c.id) : undefined,
+        isBurnedOut: c.type === 'led' ? evaluation.burnedOutLedIds.has(c.id) : undefined,
         isPressed: c.type === 'push-button' ? c.isPressed !== false : undefined,
         hasPowerConnection: Object.values(c.terminals || {}).some(hId => hId && evaluation.holePolarity.has(hId)),
         summary: stateSummary,

@@ -6,6 +6,7 @@ import { ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
 import { LessonChat } from '../components/RisseChat'
 import { ScribbyDoLink } from '../components/ScribbyDoLink'
+import { useOptionalScribbySplit } from '../components/scribbySplit'
 import { ErrorState, LoadingState, PillButton } from '../components/ui'
 import { useCompleteLesson, useModuleDetail, useOpenLesson, type ModuleDetail } from '../data/learn'
 import { useLessonTimer } from '../data/studyTime'
@@ -143,6 +144,8 @@ export function LessonView() {
   }
 
   const go = (id: string) => navigate(`/modules/${moduleId}/lessons/${id}`)
+  const split = useOptionalScribbySplit()
+  const isSplit = split?.mode === 'split'
   const showChat = chatOpen && lesson && status !== 'locked'
   const tag = data?.module.topics?.[0] || data?.module.topic || data?.module.level
 
@@ -171,10 +174,13 @@ export function LessonView() {
       {/* The lesson panel (soft gold frame + white card) */}
       <div
         aria-hidden={Boolean(showChat && chatWide)}
-        className={`absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,opacity] duration-500 ease-out ${
+        className={`absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,right,opacity] duration-500 ease-out ${
           showChat && chatWide ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
-        style={{ left: `${(showChat ? FRAME.open : FRAME.closed) / 10}rem`, right: `${FRAME.right / 10}rem` }}
+        style={{
+          left: `${(showChat ? FRAME.open : (isSplit ? 12 : FRAME.closed)) / 10}rem`,
+          right: `${(isSplit ? 12 : FRAME.right) / 10}rem`,
+        }}
       >
         <div className="relative flex h-full flex-col overflow-hidden rounded-[4rem] bg-[#fcfcfc]">
           {detail.isPending ? (
@@ -192,17 +198,19 @@ export function LessonView() {
           ) : (
             <>
               {/* Header */}
-              <header className="relative shrink-0 pt-34 pr-40 pl-86">
+              <header className={`relative shrink-0 pt-34 ${isSplit ? 'pr-24 pl-64' : 'pr-40 pl-86'}`}>
                 <button
                   type="button"
                   onClick={() => navigate(`/modules/${moduleId}`)}
                   aria-label="Back to module"
                   title="Back to module"
-                  className="absolute top-62 left-34 flex size-40 items-center justify-center rounded-full text-subtle hover:bg-chip/60 hover:text-ink"
+                  className={`absolute top-62 flex size-40 items-center justify-center rounded-full text-subtle hover:bg-chip/60 hover:text-ink ${
+                    isSplit ? 'left-18' : 'left-34'
+                  }`}
                 >
                   <ChevronLeft className="size-28" />
                 </button>
-                <div className="flex items-start gap-20">
+                <div className="flex flex-wrap items-start justify-between gap-x-20 gap-y-12">
                   <div className="min-w-0 flex-1">
                     <p className="text-caption leading-[1.2] font-bold text-orange">Module</p>
                     <h1 className="mt-6 truncate text-[4.2rem] leading-[1.2] font-bold text-ink">{lesson.title}</h1>
@@ -219,19 +227,27 @@ export function LessonView() {
                       </Link>
                     </div>
                   </div>
-                  <div className="mt-30 flex shrink-0 items-center gap-6">
-                    <button
-                      type="button"
-                      aria-label={favorite ? 'Remove module from favorites' : 'Add module to favorites'}
-                      aria-pressed={favorite}
-                      title={favorite ? 'Favorited' : 'Favorite'}
-                      disabled={toggleFavorite.isPending}
-                      onClick={() => toggleFavorite.mutate({ moduleId, favorite: !favorite })}
-                      className="flex size-44 items-center justify-center rounded-full text-ink hover:bg-chip/60"
-                    >
-                      <Star className={`size-24 ${favorite ? 'fill-gold text-gold' : ''}`} strokeWidth={2} />
-                    </button>
-                    <LessonsMenu data={data} currentId={lesson.id} moduleId={moduleId} />
+                  <div className="mt-24 flex shrink-0 items-center gap-12">
+                    {activity && !isSplit && (
+                      <>
+                        <ScribbyDoLink activity={activity} moduleTitle={data.module.title} />
+                        <span className="h-28 w-px bg-chip" aria-hidden="true" />
+                      </>
+                    )}
+                    <div className="flex items-center gap-6">
+                      <button
+                        type="button"
+                        aria-label={favorite ? 'Remove module from favorites' : 'Add module to favorites'}
+                        aria-pressed={favorite}
+                        title={favorite ? 'Favorited' : 'Favorite'}
+                        disabled={toggleFavorite.isPending}
+                        onClick={() => toggleFavorite.mutate({ moduleId, favorite: !favorite })}
+                        className="flex size-44 items-center justify-center rounded-full text-ink hover:bg-chip/60"
+                      >
+                        <Star className={`size-24 ${favorite ? 'fill-gold text-gold' : ''}`} strokeWidth={2} />
+                      </button>
+                      <LessonsMenu data={data} currentId={lesson.id} moduleId={moduleId} />
+                    </div>
                   </div>
                 </div>
               </header>
@@ -239,7 +255,13 @@ export function LessonView() {
               {/* Content */}
               <div
                 ref={scrollRef}
-                className={`lesson-prose min-h-0 flex-1 overflow-y-auto pt-56 pl-86 ${chatOpen ? 'is-compact pr-60 pb-60' : 'pr-90 pb-180'}`}
+                className={`lesson-prose min-h-0 flex-1 overflow-y-auto pt-56 ${
+                  isSplit
+                    ? 'pr-36 pb-140 pl-44'
+                    : chatOpen
+                      ? 'is-compact pr-60 pb-60 pl-86'
+                      : 'pr-90 pb-180 pl-86'
+                }`}
               >
                 {status === 'locked' ? (
                   <div className="flex max-w-760 flex-col gap-16 rounded-card border border-dashed border-muted p-32">
@@ -266,13 +288,6 @@ export function LessonView() {
                   <RichTextView key={lesson.id} value={lesson.content} />
                 ) : (
                   <p className="text-body text-muted">Your mentor hasn’t written this lesson yet.</p>
-                )}
-
-                {activity && (
-                  <section aria-label="Lesson activity" className="mt-32 rounded-card border border-chip bg-paper px-24 py-16">
-                    <h2 className="mb-8 text-heading text-ink">Scribby Do activity</h2>
-                    <ScribbyDoLink activity={activity} />
-                  </section>
                 )}
 
                 {/* Lesson navigation + completion, at the end of the lesson */}
@@ -347,7 +362,15 @@ export function LessonView() {
               You finished <strong className="text-ink">{data.module.title}</strong>. A new white star now shines in Your
               Space. Tap it to take Recall and give it color, then Application to help it grow.
             </p>
-            {completionActivity && <div className="mt-20"><ScribbyDoLink activity={completionActivity} /></div>}
+            {completionActivity && (
+              <div className="mt-20 flex justify-center">
+                <ScribbyDoLink
+                  activity={completionActivity}
+                  moduleTitle={data.module.title}
+                  onOpen={() => setCelebrate(false)}
+                />
+              </div>
+            )}
             <div className="mt-28 flex items-center justify-center gap-16">
               <PillButton autoFocus onClick={() => navigate('/')} className="h-49 px-28">
                 See Your Space

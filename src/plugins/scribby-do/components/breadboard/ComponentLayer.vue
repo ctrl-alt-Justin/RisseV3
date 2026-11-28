@@ -10,7 +10,7 @@
       :can-paste="canPaste"
       :pending-wire="pendingWire"
       :power-map="powerMap"
-      :led-lit="ledLit && comp.type === 'led'"
+      :led-lit="comp.type === 'led' && litLedIds.has(comp.id)"
       :is-selected="selectedComponentId === comp.id"
       :debug-mode="debugMode"
       :active-ai-highlights="activeAiHighlights"
@@ -23,6 +23,7 @@
       @clear-terminals="$emit('clear-terminals', $event)"
       @terminal-click="$emit('terminal-click', $event)"
       @toggle-press="$emit('toggle-press', $event)"
+      @resize-board="$emit('resize-board', $event)"
     />
   </div>
 </template>
@@ -39,7 +40,7 @@ defineProps<{
   canPaste?: boolean;
   pendingWire?: { color: string; startHole: string | null } | null;
   powerMap: Map<string, 'positive' | 'negative'>;
-  ledLit: boolean;
+  litLedIds: Set<string>;
   selectedComponentId: string | null;
   debugMode: boolean;
   activeAiHighlights?: VisualReference[];
@@ -55,6 +56,7 @@ defineEmits<{
   'clear-terminals': [string];
   'terminal-click': [{ componentId: string; terminal: string; holeId: string | null }];
   'toggle-press': [string];
+  'resize-board': [{ corner: 'nw' | 'ne' | 'sw' | 'se'; targetWidth: number; anchorX: number; anchorY: number }];
 }>();
 </script>
 

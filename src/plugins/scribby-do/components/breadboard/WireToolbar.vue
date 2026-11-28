@@ -242,16 +242,21 @@ function toggleMoveMode() {
 <style scoped>
 .sdo-wire-toolbar {
   position: absolute;
-  top: 14px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 6px 8px;
   background: #ffffff;
   border: 2px solid #2d2d2d;
-  border-radius: 30px;
-  padding: 6px 14px;
+  border-radius: 20px;
+  padding: 6px 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   z-index: 100;
   user-select: none;
@@ -274,6 +279,7 @@ function toggleMoveMode() {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .sdo-wire-toolbar__badge {
@@ -283,6 +289,7 @@ function toggleMoveMode() {
   font-weight: bold;
   font-size: 13px;
   color: #2d2d2d;
+  white-space: nowrap;
 }
 
 .sdo-wire-toolbar__swatch {
@@ -372,6 +379,7 @@ function toggleMoveMode() {
   display: flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   transition: all 0.12s ease;
 }
 .sdo-toggle-btn--sm {
@@ -419,6 +427,7 @@ function toggleMoveMode() {
   display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
   transition: all 0.12s ease;
 }
 .sdo-tool-btn:hover {
@@ -451,5 +460,17 @@ function toggleMoveMode() {
 }
 .sdo-tool-btn--done:hover {
   background: #1b5e20;
+}
+
+@media (max-width: 1540px) {
+  .sdo-wire-toolbar__divider {
+    display: none;
+  }
+}
+
+@container sdo-lab (max-width: 1180px) {
+  .sdo-wire-toolbar__divider {
+    display: none;
+  }
 }
 </style>

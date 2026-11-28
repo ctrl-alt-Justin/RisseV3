@@ -302,6 +302,20 @@
         {{ term }}: {{ hole || 'none' }}
       </div>
     </div>
+
+    <!-- Breadboard Corner Resize Handles (Move Board Mode) -->
+    <template v-if="isBoard && isMoveMode">
+      <button
+        v-for="corner in (['nw', 'ne', 'sw', 'se'] as const)"
+        :key="corner"
+        type="button"
+        class="sdo-resize-handle"
+        :class="`sdo-resize-handle--${corner}`"
+        :title="`Drag corner to resize breadboard (keeps aspect ratio)`"
+        @mousedown.stop="startCornerResize(corner, $event)"
+        @click.stop
+      />
+    </template>
   </div>
 </template>
 
@@ -340,6 +354,7 @@ const emit = defineEmits<{
   'clear-terminals': [string];
   'terminal-click': [{ componentId: string; terminal: string; holeId: string | null }];
   'toggle-press': [string];
+  'resize-board': [{ corner: 'nw' | 'ne' | 'sw' | 'se'; targetWidth: number; anchorX: number; anchorY: number }];
 }>();
 
 const isBoard = computed(() => props.component.type === 'breadboard');
@@ -464,7 +479,7 @@ const placedStyle = computed(() => {
       height: `${props.component.height}px`,
       transform: `rotate(${props.component.rotation}deg)`,
       pointerEvents: 'auto' as const,
-      cursor: isMoveMode.value ? (isDragging.value ? 'grabbing' : 'grab') : 'default',
+      cursor: isDragging.value ? 'grabbing' : 'grab',
       userSelect: 'none' as const,
       zIndex: isMoveMode.value ? 35 : 2,
     };
@@ -497,9 +512,6 @@ function startDrag(evt: MouseEvent) {
   // If drawing a wire, do not drag
   if (props.pendingWire) return;
 
-  // Breadboard can ONLY be dragged when in explicit move-board mode
-  if (isBoard.value && !isMoveMode.value) return;
-
   // Normal components cannot be dragged when in move-board mode
   if (!isBoard.value && isMoveMode.value) return;
 
@@ -516,9 +528,12 @@ function startDrag(evt: MouseEvent) {
 
 function onDragMove(evt: MouseEvent) {
   if (!isDragging.value) return;
-  hasDragged = true;
   const dx = evt.clientX - dragStartMouseX;
   const dy = evt.clientY - dragStartMouseY;
+  if (isBoard.value && !hasDragged && Math.hypot(dx, dy) <= 3) {
+    return;
+  }
+  hasDragged = true;
   const updated: PlacedComponent = {
     ...props.component,
     x: dragStartCompX + dx,
@@ -530,15 +545,67 @@ function onDragMove(evt: MouseEvent) {
 function stopDrag() {
   if (isDragging.value) {
     isDragging.value = false;
-    emit('update', { ...props.component });
+    if (!isBoard.value || hasDragged) {
+      emit('update', { ...props.component });
+    }
   }
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', stopDrag);
 }
 
+// ── Corner resize for breadboard (aspect-ratio locked) ──────────────────────
+type Corner = 'nw' | 'ne' | 'sw' | 'se';
+const BOARD_ASPECT = 3401 / 2760;
+let resizingCorner: Corner | null = null;
+let resizeStartMouseX = 0;
+let resizeStartMouseY = 0;
+let resizeStartW = 0;
+let resizeStartH = 0;
+let resizeAnchorX = 0;
+let resizeAnchorY = 0;
+
+function startCornerResize(corner: Corner, evt: MouseEvent) {
+  if (evt.button !== 0 || !isBoard.value) return;
+  evt.preventDefault();
+  resizingCorner = corner;
+  resizeStartMouseX = evt.clientX;
+  resizeStartMouseY = evt.clientY;
+  resizeStartW = props.component.width;
+  resizeStartH = props.component.height;
+  resizeAnchorX = corner === 'nw' || corner === 'sw' ? props.component.x + props.component.width : props.component.x;
+  resizeAnchorY = corner === 'nw' || corner === 'ne' ? props.component.y + props.component.height : props.component.y;
+  window.addEventListener('mousemove', onResizeMove);
+  window.addEventListener('mouseup', stopResize);
+}
+
+function onResizeMove(evt: MouseEvent) {
+  if (!resizingCorner) return;
+  const dx = evt.clientX - resizeStartMouseX;
+  const dy = evt.clientY - resizeStartMouseY;
+  const signX = resizingCorner === 'nw' || resizingCorner === 'sw' ? -1 : 1;
+  const signY = resizingCorner === 'nw' || resizingCorner === 'ne' ? -1 : 1;
+  const rawW = resizeStartW + signX * dx;
+  const rawH = resizeStartH + signY * dy;
+  const targetWidth = Math.abs(dx) >= Math.abs(dy) ? rawW : rawH * BOARD_ASPECT;
+  emit('resize-board', {
+    corner: resizingCorner,
+    targetWidth,
+    anchorX: resizeAnchorX,
+    anchorY: resizeAnchorY,
+  });
+}
+
+function stopResize() {
+  resizingCorner = null;
+  window.removeEventListener('mousemove', onResizeMove);
+  window.removeEventListener('mouseup', stopResize);
+}
+
 onUnmounted(() => {
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', stopDrag);
+  window.removeEventListener('mousemove', onResizeMove);
+  window.removeEventListener('mouseup', stopResize);
 });
 
 function onRightClick() {
@@ -826,5 +893,48 @@ function onRightClick() {
     transform: scale(1.3);
     opacity: 0.5;
   }
+}
+
+.sdo-placed.is-breadboard.is-move-board-mode {
+  outline: 2.5px dashed rgba(234, 88, 12, 0.75);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+.sdo-resize-handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid #ea580c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  padding: 0;
+  z-index: 60;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.sdo-resize-handle:hover {
+  transform: scale(1.25);
+  background: #ffedd5;
+}
+.sdo-resize-handle--nw {
+  top: -8px;
+  left: -8px;
+  cursor: nwse-resize;
+}
+.sdo-resize-handle--ne {
+  top: -8px;
+  right: -8px;
+  cursor: nesw-resize;
+}
+.sdo-resize-handle--sw {
+  bottom: -8px;
+  left: -8px;
+  cursor: nesw-resize;
+}
+.sdo-resize-handle--se {
+  bottom: -8px;
+  right: -8px;
+  cursor: nwse-resize;
 }
 </style>

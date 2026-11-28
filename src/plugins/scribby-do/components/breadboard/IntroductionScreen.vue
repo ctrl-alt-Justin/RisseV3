@@ -4,9 +4,19 @@
       <div class="sdo-intro__subtitle">Learning Simulator</div>
       <h1 class="sdo-intro__title"><img :src="ASSETS.logo" alt="Scribby Do" /></h1>
 
-      <button class="sdo-intro__button" @click="$emit('start')">
-        LET'S GET WIRED
-      </button>
+      <div class="sdo-intro__actions">
+        <button type="button" class="sdo-intro__button" @click="$emit('start')">
+          LET'S GET WIRED
+        </button>
+        <div class="sdo-intro__secondary-row">
+          <button type="button" class="sdo-intro__back" @click="$emit('toggle-split')">
+            {{ layoutMode === 'split' ? '⤢ Full Screen' : `◫ Split with ${modulesLabel || 'Modules'}` }}
+          </button>
+          <button type="button" class="sdo-intro__back" @click="$emit('go-to-modules')">
+            ← Back to {{ modulesLabel || 'Modules' }}
+          </button>
+        </div>
+      </div>
 
       <div class="sdo-intro__text-block">
         <p class="sdo-intro__paragraph">
@@ -22,7 +32,9 @@
 
 <script setup lang="ts">
 import { ASSETS } from '../../engine/breadboard/assets';
-defineEmits<{ start: [] }>();
+
+defineProps<{ modulesLabel?: string; layoutMode?: 'full' | 'split' }>();
+defineEmits<{ start: []; 'go-to-modules': []; 'toggle-split': [] }>();
 </script>
 
 <style scoped>
@@ -34,6 +46,13 @@ defineEmits<{ start: [] }>();
   justify-content: center;
   z-index: 10;
   padding: 40px;
+  overflow-y: auto;
+}
+
+@container sdo-lab (max-width: 780px) {
+  .sdo-intro {
+    padding: 24px 20px;
+  }
 }
 
 .sdo-intro__content {
@@ -64,8 +83,24 @@ defineEmits<{ start: [] }>();
 
 .sdo-intro__title img {
   display: block;
-  width: min(420px, 72vw);
+  width: min(420px, 72cqi);
   height: auto;
+}
+
+.sdo-intro__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  margin-bottom: 18px;
+}
+
+.sdo-intro__secondary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .sdo-intro__button {
@@ -79,8 +114,6 @@ defineEmits<{ start: [] }>();
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  margin-top: 8px;
-  margin-bottom: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
   transition: transform 0.15s ease, background-color 0.15s ease;
   font-family: inherit;
@@ -91,6 +124,26 @@ defineEmits<{ start: [] }>();
 }
 .sdo-intro__button:active {
   transform: translateY(1px) scale(0.99);
+}
+
+.sdo-intro__back {
+  background: rgba(255, 255, 255, 0.72);
+  color: #2d2d2d;
+  border: 1.5px dashed #3a3a3a;
+  border-radius: 9999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+.sdo-intro__back:hover {
+  background: #ffffff;
+  border-style: solid;
+  border-color: #f97316;
+  color: #ea580c;
+  transform: translateY(-1px);
 }
 
 .sdo-intro__text-block {

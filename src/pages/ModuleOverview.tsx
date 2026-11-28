@@ -9,6 +9,7 @@ import { LessonGraph, ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
 import { ErrorState, IconButton, LoadingState } from '../components/ui'
 import { ScribbyDoLink } from '../components/ScribbyDoLink'
+import { useOptionalScribbySplit } from '../components/scribbySplit'
 import { useModuleDetail, useModulePrerequisites, type ModuleDetail } from '../data/learn'
 import { useModulePlugins } from '../data/modulePlugins'
 import { useBadges, useFavorites, useToggleFavorite } from '../data/queries'
@@ -157,6 +158,7 @@ export function ModuleOverview() {
   const favorites = useFavorites()
   const toggleFavorite = useToggleFavorite()
   const favorite = !!favorites.data?.some((f) => f.module_id === moduleId)
+  const isSplit = useOptionalScribbySplit()?.mode === 'split'
 
   return (
     <div className="relative h-full">
@@ -184,7 +186,7 @@ export function ModuleOverview() {
       ) : (
         <>
           {/* Header */}
-          <header className="absolute top-62 left-34">
+          <header className={`absolute top-62 left-34 ${completionActivity && !isSplit ? 'right-400' : 'right-160'}`}>
             <p className="text-body leading-[1.2] font-bold text-orange">Module</p>
             <h1 className="mt-10 text-[4.045rem] leading-[1.2] font-bold text-ink">{detail.data.module.title}</h1>
             <div className="mt-10 flex items-center gap-17">
@@ -197,17 +199,24 @@ export function ModuleOverview() {
               </span>
               <StatusLine detail={detail.data} moduleId={moduleId} />
             </div>
-            {completionActivity && <div className="mt-16"><ScribbyDoLink activity={completionActivity} /></div>}
           </header>
-          <div className="absolute top-90 right-39 flex gap-10">
-            <IconButton
-              icon={favorite ? starFilledIcon : starOutlineIcon}
-              label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-pressed={favorite}
-              disabled={toggleFavorite.isPending}
-              onClick={() => toggleFavorite.mutate({ moduleId, favorite: !favorite })}
-            />
-            <IconButton icon={kebabIcon} label="More options" />
+          <div className="absolute top-86 right-39 flex items-center gap-12">
+            {completionActivity && !isSplit && (
+              <>
+                <ScribbyDoLink activity={completionActivity} moduleTitle={detail.data.module.title} />
+                <span className="h-28 w-px bg-chip" aria-hidden="true" />
+              </>
+            )}
+            <div className="flex items-center gap-10">
+              <IconButton
+                icon={favorite ? starFilledIcon : starOutlineIcon}
+                label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                aria-pressed={favorite}
+                disabled={toggleFavorite.isPending}
+                onClick={() => toggleFavorite.mutate({ moduleId, favorite: !favorite })}
+              />
+              <IconButton icon={kebabIcon} label="More options" />
+            </div>
           </div>
 
           {/* Lesson orbs */}

@@ -20,6 +20,10 @@ export interface CircuitEvaluation {
   ledLit: boolean;
   ledBurnedOut: boolean;
   ledReversed: boolean;
+  /** IDs of LEDs currently illuminated safely through a series resistor */
+  litLedIds: Set<string>;
+  /** IDs of LEDs wired directly across power without a series resistor */
+  burnedOutLedIds: Set<string>;
   hasResistor: boolean;
   batteryConnected: boolean;
   batteryPosHole: HoleId | null;
@@ -81,6 +85,91 @@ class Graph {
 
     return visited;
   }
+
+  /** Shortest path between start and target avoiding any nodes in blocked */
+  findPath(start: string, target: string, blocked?: Set<string>): string[] | null {
+    if (blocked?.has(start) || blocked?.has(target)) return null;
+    if (start === target) return [start];
+    if (!this.adj.has(start)) return null;
+
+    const visited = new Set<string>([start]);
+    const parent = new Map<string, string>();
+    const queue: string[] = [start];
+
+    while (queue.length > 0) {
+      const u = queue.shift()!;
+      for (const v of this.neighbors(u)) {
+        if (blocked?.has(v) || visited.has(v)) continue;
+        visited.add(v);
+        parent.set(v, u);
+        if (v === target) {
+          const path: string[] = [target];
+          let cur: string | undefined = u;
+          while (cur !== undefined) {
+            path.push(cur);
+            cur = parent.get(cur);
+          }
+          path.reverse();
+          return path;
+        }
+        queue.push(v);
+      }
+    }
+
+    return null;
+  }
+}
+
+function collectDirectNet(directGraph: Graph, seed: string): Set<string> {
+  const net = directGraph.reachable(seed);
+  net.add(seed);
+  return net;
+}
+
+function hasDisjointCircuitPaths(
+  resistorGraph: Graph,
+  directGraph: Graph,
+  posHole: string,
+  posSideTerminal: string,
+  negSideTerminal: string,
+  negHole: string,
+  posNetDirect: Set<string>,
+  negNetDirect: Set<string>
+): boolean {
+  const posTermNet = collectDirectNet(directGraph, posSideTerminal);
+  const negTermNet = collectDirectNet(directGraph, negSideTerminal);
+
+  if (posTermNet.has(negSideTerminal)) return false;
+
+  const blockedPosPath = new Set<string>([...negNetDirect, ...negTermNet]);
+  const pathPos = resistorGraph.findPath(posHole, posSideTerminal, blockedPosPath);
+  if (pathPos) {
+    const blockedForNeg = new Set<string>([...posNetDirect, ...posTermNet]);
+    for (const node of pathPos) {
+      for (const n of collectDirectNet(directGraph, node)) {
+        blockedForNeg.add(n);
+      }
+    }
+    if (resistorGraph.findPath(negSideTerminal, negHole, blockedForNeg)) {
+      return true;
+    }
+  }
+
+  const blockedNegPath = new Set<string>([...posNetDirect, ...posTermNet]);
+  const pathNeg = resistorGraph.findPath(negSideTerminal, negHole, blockedNegPath);
+  if (pathNeg) {
+    const blockedForPos = new Set<string>([...negNetDirect, ...negTermNet]);
+    for (const node of pathNeg) {
+      for (const n of collectDirectNet(directGraph, node)) {
+        blockedForPos.add(n);
+      }
+    }
+    if (resistorGraph.findPath(posHole, posSideTerminal, blockedForPos)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -203,6 +292,9 @@ export function evaluateCircuit(
   const negativeHoles = new Set<HoleId>();
   const holePolarity = new Map<HoleId, 'positive' | 'negative'>();
   const yellowLineGroups = new Set<NodeGroup>(connectedGroups);
+  const litLedIds = new Set<string>();
+  const burnedOutLedIds = new Set<string>();
+  const reversedLedIds = new Set<string>();
 
   let isPowered = false;
   let isShortCircuit = false;
@@ -220,6 +312,8 @@ export function evaluateCircuit(
       ledLit,
       ledBurnedOut,
       ledReversed,
+      litLedIds,
+      burnedOutLedIds,
       hasResistor,
       batteryConnected,
       batteryPosHole: posHole,
@@ -261,6 +355,8 @@ export function evaluateCircuit(
       ledLit,
       ledBurnedOut,
       ledReversed,
+      litLedIds,
+      burnedOutLedIds,
       hasResistor,
       batteryConnected,
       batteryPosHole: posHole,
@@ -285,6 +381,8 @@ export function evaluateCircuit(
       ledLit: false,
       ledBurnedOut: false,
       ledReversed: false,
+      litLedIds,
+      burnedOutLedIds,
       hasResistor: false,
       batteryConnected: true,
       batteryPosHole: posHole,
@@ -315,69 +413,79 @@ export function evaluateCircuit(
     if (h) yellowLineGroups.add(h.nodeGroup);
   }
 
-  // ── 3. Component Circuit Path Evaluation (Resistor + LED) ──
-  const resistor = components.find(c => c.type === 'resistor');
-  const led = components.find(c => c.type === 'led');
+  // ── 3. Component Circuit Path Evaluation (All Resistors + All LEDs) ──
+  const resistors = components.filter(c => c.type === 'resistor');
+  const leds = components.filter(c => c.type === 'led');
 
-  const r1 = resistor?.terminals['t1'] || null;
-  const r2 = resistor?.terminals['t2'] || null;
-  const anode = led?.terminals['anode'] || null;
-  const cathode = led?.terminals['cathode'] || null;
-
-  // Build full graph with resistor bridge
-  const fullGraphWithResistor = new Graph();
+  // Build full graph with all resistor bridges
+  const resistorGraph = new Graph();
   for (const [u, nbrs] of directGraph.adj.entries()) {
-    for (const v of nbrs) fullGraphWithResistor.addEdge(u, v);
+    for (const v of nbrs) resistorGraph.addEdge(u, v);
   }
-  if (r1 && r2) {
-    fullGraphWithResistor.addEdge(r1, r2);
+  for (const resistor of resistors) {
+    const r1 = resistor.terminals['t1'] || null;
+    const r2 = resistor.terminals['t2'] || null;
+    if (r1 && r2) {
+      resistorGraph.addEdge(r1, r2);
+    }
   }
 
-  if (!led) {
+  let hasWiredLed = false;
+  for (const led of leds) {
+    const anode = led.terminals['anode'] || null;
+    const cathode = led.terminals['cathode'] || null;
+    if (!anode || !cathode) continue;
+    hasWiredLed = true;
+
+    if (posNetDirect.has(anode) && negNetDirect.has(cathode)) {
+      burnedOutLedIds.add(led.id);
+    } else if (
+      hasDisjointCircuitPaths(
+        resistorGraph,
+        directGraph,
+        posHole,
+        anode,
+        cathode,
+        negHole,
+        posNetDirect,
+        negNetDirect
+      )
+    ) {
+      litLedIds.add(led.id);
+    } else if (
+      (posNetDirect.has(cathode) && negNetDirect.has(anode)) ||
+      hasDisjointCircuitPaths(
+        resistorGraph,
+        directGraph,
+        posHole,
+        cathode,
+        anode,
+        negHole,
+        posNetDirect,
+        negNetDirect
+      )
+    ) {
+      reversedLedIds.add(led.id);
+    }
+  }
+
+  ledLit = litLedIds.size > 0;
+  ledBurnedOut = burnedOutLedIds.size > 0;
+  ledReversed = reversedLedIds.size > 0;
+  hasResistor = ledLit;
+
+  if (leds.length === 0) {
     diagnosticMessage = '⚡ Breadboard is powered! Now drag an LED and resistor into your workspace to complete your circuit.';
-  } else if (!anode || !cathode) {
+  } else if (ledBurnedOut) {
+    diagnosticMessage = '⚠️ Danger: High current! The LED is connected directly without a current-limiting resistor. Insert a resistor in series.';
+  } else if (ledLit) {
+    diagnosticMessage = '🌟 Outstanding! Current is flowing safely through the resistor and LED — your circuit is fully operational!';
+  } else if (ledReversed) {
+    diagnosticMessage = '⚡ Polarity check: LEDs only allow current in one direction (Anode + to Cathode –). Reverse your LED orientation.';
+  } else if (!hasWiredLed) {
     diagnosticMessage = 'Place both legs of the LED into breadboard holes (Anode + and Cathode –).';
   } else {
-    // Check polarity reaching LED
-    // Does positive reach Anode (either directly or through resistor)?
-    const posReachable = fullGraphWithResistor.reachable(posHole);
-    const negReachable = fullGraphWithResistor.reachable(negHole);
-
-    const posReachesAnode = posReachable.has(anode);
-    const negReachesCathode = negReachable.has(cathode);
-
-    const posReachesCathode = posReachable.has(cathode);
-    const negReachesAnode = negReachable.has(anode);
-
-    // Check if resistor is actually in the path between battery and LED
-
-    // Resistor is in series if current must cross r1 <-> r2 to complete loop
-    const resistorInPath = Boolean(
-      r1 && r2 && (
-        // Resistor on positive side: posHole reaches r1, and r2 reaches anode
-        (posNetDirect.has(r1) && directGraph.reachable(r2).has(anode) && negReachesCathode) ||
-        (posNetDirect.has(r2) && directGraph.reachable(r1).has(anode) && negReachesCathode) ||
-        // Resistor on negative side: posReachesAnode, and cathode reaches r1, and r2 reaches negHole
-        (posReachesAnode && directGraph.reachable(cathode).has(r1) && negNetDirect.has(r2)) ||
-        (posReachesAnode && directGraph.reachable(cathode).has(r2) && negNetDirect.has(r1))
-      )
-    );
-
-    if (posReachesAnode && negReachesCathode) {
-      if (resistorInPath) {
-        ledLit = true;
-        hasResistor = true;
-        diagnosticMessage = '🌟 Outstanding! Current is flowing safely through the resistor and LED — your circuit is fully operational!';
-      } else {
-        ledBurnedOut = true;
-        diagnosticMessage = '⚠️ Danger: High current! The LED is connected directly without a current-limiting resistor. Insert a resistor in series.';
-      }
-    } else if (posReachesCathode && negReachesAnode) {
-      ledReversed = true;
-      diagnosticMessage = '⚡ Polarity check: LEDs only allow current in one direction (Anode + to Cathode –). Reverse your LED orientation.';
-    } else {
-      diagnosticMessage = 'Connect your wires to complete the loop from Battery (+) through Resistor and LED to Battery (–).';
-    }
+    diagnosticMessage = 'Connect your wires to complete the loop from Battery (+) through Resistor and LED to Battery (–).';
   }
 
   // Also include any groups containing active component terminals in yellowLineGroups
@@ -396,6 +504,8 @@ export function evaluateCircuit(
     ledLit,
     ledBurnedOut,
     ledReversed,
+    litLedIds,
+    burnedOutLedIds,
     hasResistor,
     batteryConnected,
     batteryPosHole: posHole,

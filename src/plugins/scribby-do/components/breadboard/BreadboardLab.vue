@@ -1,5 +1,9 @@
 <template>
-  <div class="sdo-root" :style="{ backgroundImage: `url(${ASSETS.background})` }">
+  <div
+    class="sdo-root"
+    :class="{ 'is-split': layoutMode === 'split' }"
+    :style="{ backgroundImage: `url(${ASSETS.background})` }"
+  >
     <!-- Double-line hand-drawn border overlay from original design -->
     <img class="sdo-border" :src="ASSETS.doubleBorder" alt="" aria-hidden="true" />
 
@@ -11,7 +15,11 @@
     <!-- STATE A: Introduction Screen -->
     <IntroductionScreen
       v-if="screen === 'intro'"
+      :modules-label="modulesLabel || 'Modules'"
+      :layout-mode="layoutMode || 'full'"
       @start="screen = 'workspace'"
+      @go-to-modules="emit('go-to-modules')"
+      @toggle-split="emit('toggle-split')"
     />
 
     <!-- STATE B + C: Workspace (empty -> active with large breadboard) -->
@@ -24,19 +32,23 @@
       :mentor-guide="mentorGuide"
       :lesson-id="lessonId"
       :can-ask-risse="canAskRisse"
+      :modules-label="modulesLabel || 'Modules'"
+      :layout-mode="layoutMode || 'full'"
       @update-circuit="onCircuitUpdate"
       @guide-advance="guideStep = $event"
       @reset="resetCircuit"
       @export="exportCircuit"
+      @go-to-modules="emit('go-to-modules')"
+      @toggle-split="emit('toggle-split')"
     />
-  </div>
 
-  <!-- Dev debug toggle — only in development -->
-  <button
-    v-if="isDev"
-    class="sdo-debug-toggle"
-    @click="debugMode = !debugMode"
-  >{{ debugMode ? '🔴 Debug OFF' : '🟢 Debug ON' }}</button>
+    <!-- Dev debug toggle — only in development -->
+    <button
+      v-if="isDev"
+      class="sdo-debug-toggle"
+      @click="debugMode = !debugMode"
+    >{{ debugMode ? '🔴 Debug OFF' : '🟢 Debug ON' }}</button>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -55,8 +67,10 @@ const props = defineProps<{
   mentorGuide: string;
   lessonId?: string;
   canAskRisse: boolean;
+  modulesLabel?: string;
+  layoutMode?: 'full' | 'split';
 }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; 'go-to-modules': []; 'toggle-split': [] }>();
 
 // ── Circuit state ──────────────────────────────────────────────────────────
 const emptyCircuit = (): CircuitState => ({
@@ -168,6 +182,8 @@ defineExpose({ exportCircuit, resetCircuit });
 .sdo-root {
   position: fixed;
   inset: 0;
+  container-type: inline-size;
+  container-name: sdo-lab;
   background-size: cover;
   background-position: center;
   overflow: hidden;
@@ -175,6 +191,14 @@ defineExpose({ exportCircuit, resetCircuit });
   font-size: 16px;
   z-index: 9000;
   user-select: none;
+}
+
+.sdo-root.is-split {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  z-index: auto;
 }
 
 .sdo-border {
@@ -189,8 +213,8 @@ defineExpose({ exportCircuit, resetCircuit });
 
 .sdo-close {
   position: absolute;
-  top: 18px;
-  right: 22px;
+  top: 16px;
+  right: 18px;
   background: none;
   border: none;
   cursor: pointer;
@@ -205,8 +229,8 @@ defineExpose({ exportCircuit, resetCircuit });
   transform: scale(1.1);
 }
 .sdo-close img {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
 }
 .sdo-close--intro img {
@@ -215,16 +239,16 @@ defineExpose({ exportCircuit, resetCircuit });
 }
 
 .sdo-debug-toggle {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
-  z-index: 99999;
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  z-index: 250;
   background: rgba(0,0,0,0.75);
   color: #fff;
   border: none;
   border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 12px;
+  padding: 3px 8px;
+  font-size: 11px;
   cursor: pointer;
 }
 </style>

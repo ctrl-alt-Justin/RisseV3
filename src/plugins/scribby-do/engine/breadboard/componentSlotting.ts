@@ -5,10 +5,22 @@
 // so that component pins and leads physically slot directly into breadboard holes.
 
 import { COL_X, ROW_Y, getHoleById, NUM_COLS } from './breadboardTopology.ts';
-import type { HoleId } from '../../types/breadboard/circuit';
+import type { HoleId, PlacedComponent } from '../../types/breadboard/circuit.ts';
 
 export const BREADBOARD_IMG_W = 3401;
 export const BREADBOARD_IMG_H = 2760;
+export const BREADBOARD_ASPECT = BREADBOARD_IMG_W / BREADBOARD_IMG_H;
+export const MIN_BOARD_SCALE = 0.45;
+export const MAX_BOARD_SCALE = 1.8;
+export const MIN_BOARD_VISIBLE_PX = 80;
+
+export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+export interface BoardUserTransform {
+  scale: number;
+  offsetXRatio: number;
+  offsetYRatio: number;
+}
 
 export interface SlottedPlacement {
   x: number;
@@ -388,4 +400,232 @@ export function slotComponentOnBreadboard(
   }
 
   return null;
+}
+
+/**
+ * Recomputes exact canvas bounds for an already-slotted component from its
+ * terminal hole assignments whenever the breadboard resizes or moves.
+ */
+export function reslotComponentForBoard(
+  comp: PlacedComponent,
+  board: BoardBounds,
+  oldBoard?: BoardBounds | null
+): PlacedComponent {
+  if (!comp.isSlotted || comp.type === 'breadboard') {
+    return comp;
+  }
+
+  if (comp.type === 'led') {
+    const hAnode = comp.terminals['anode'] ? getHoleById(comp.terminals['anode']) : undefined;
+    const hCathode = comp.terminals['cathode'] ? getHoleById(comp.terminals['cathode']) : undefined;
+    if (hAnode && hCathode) {
+      const pt1 = imgToCanvas(hAnode.x, hAnode.y, board);
+      const pt2 = imgToCanvas(hCathode.x, hCathode.y, board);
+      const LEG_SPAN_X = 140.5 - 53.5; // 87
+      const span = Math.abs(pt2.x - pt1.x);
+      if (span > 0) {
+        const width = span / (LEG_SPAN_X / 187);
+        const height = width * (385 / 187);
+        const x = Math.min(pt1.x, pt2.x) - (53.5 / 187) * width;
+        const y = pt1.y - (384 / 385) * height;
+        return {
+          ...comp,
+          x,
+          y,
+          width,
+          height,
+          boardRelX: x - board.x,
+          boardRelY: y - board.y,
+        };
+      }
+    }
+  } else if (comp.type === 'resistor') {
+    const t1Id = comp.terminals['t1'];
+    const t2Id = comp.terminals['t2'];
+    const h1 = t1Id ? getHoleById(t1Id) : undefined;
+    const h2 = t2Id ? getHoleById(t2Id) : undefined;
+    if (h1 && h2) {
+      const pt1 = imgToCanvas(h1.x, h1.y, board);
+      const pt2 = imgToCanvas(h2.x, h2.y, board);
+      const LEAD_SPAN_X = 652;
+      const span = Math.abs(pt2.x - pt1.x);
+      if (span > 0) {
+        const width = span / (LEAD_SPAN_X / 653);
+        const height = width * (134 / 653);
+        const x = Math.min(pt1.x, pt2.x);
+        const y = pt1.y - (112 / 134) * height;
+        return {
+          ...comp,
+          x,
+          y,
+          width,
+          height,
+          boardRelX: x - board.x,
+          boardRelY: y - board.y,
+        };
+      }
+    }
+  } else if (comp.type === 'push-button') {
+    const tlId = comp.terminals['t1_a'] || comp.terminals['t1'];
+    const trId = comp.terminals['t2_a'] || comp.terminals['t2'];
+    const blId = comp.terminals['t1_b'];
+    const hTL = tlId ? getHoleById(tlId) : undefined;
+    const hTR = trId ? getHoleById(trId) : undefined;
+    const hBL = blId ? getHoleById(blId) : undefined;
+    if (hTL && hTR && hBL) {
+      const tl = imgToCanvas(hTL.x, hTL.y, board);
+      const tr = imgToCanvas(hTR.x, hTR.y, board);
+      const bl = imgToCanvas(hBL.x, hBL.y, board);
+      const PIN_SPAN_X = 278 - 44; // 234
+      const PIN_SPAN_Y = 404 - 6;  // 398
+      const spanX = Math.abs(tr.x - tl.x);
+      const spanY = Math.abs(bl.y - tl.y);
+      if (spanX > 0 && spanY > 0) {
+        const width = spanX / (PIN_SPAN_X / 322);
+        const height = spanY / (PIN_SPAN_Y / 408);
+        const x = Math.min(tl.x, tr.x) - (44 / 322) * width;
+        const y = Math.min(tl.y, bl.y) - (6 / 408) * height;
+        return {
+          ...comp,
+          x,
+          y,
+          width,
+          height,
+          boardRelX: x - board.x,
+          boardRelY: y - board.y,
+        };
+      }
+    }
+  }
+
+  // Fallback proportional scaling if terminals are partial
+  if (oldBoard && oldBoard.width > 0 && oldBoard.height > 0) {
+    const scaleX = board.width / oldBoard.width;
+    const scaleY = board.height / oldBoard.height;
+    const prevRelX = comp.boardRelX ?? (comp.x - oldBoard.x);
+    const prevRelY = comp.boardRelY ?? (comp.y - oldBoard.y);
+    const nextRelX = prevRelX * scaleX;
+    const nextRelY = prevRelY * scaleY;
+    return {
+      ...comp,
+      x: board.x + nextRelX,
+      y: board.y + nextRelY,
+      width: comp.width * scaleX,
+      height: comp.height * scaleY,
+      boardRelX: nextRelX,
+      boardRelY: nextRelY,
+    };
+  }
+
+  return comp;
+}
+
+export function getAutoFitBreadboardBounds(
+  canvasW: number,
+  canvasH: number,
+  isCompact: boolean
+): BoardBounds {
+  const maxWidthRatio = isCompact ? 0.86 : 0.90;
+  let h = Math.round(canvasH * 0.76);
+  let w = Math.round(h * BREADBOARD_ASPECT);
+
+  if (w > canvasW * maxWidthRatio) {
+    w = Math.round(canvasW * maxWidthRatio);
+    h = Math.round(w / BREADBOARD_ASPECT);
+  }
+
+  const x = Math.round((canvasW - w) / 2);
+  const y = Math.round((canvasH - h) / 2);
+
+  return { x, y, width: w, height: h };
+}
+
+export function clampBreadboardBounds(
+  bounds: BoardBounds,
+  canvasW: number,
+  canvasH: number,
+  fitBounds: BoardBounds
+): BoardBounds {
+  const minW = Math.max(120, Math.round(fitBounds.width * MIN_BOARD_SCALE));
+  const maxW = Math.max(minW, Math.round(fitBounds.width * MAX_BOARD_SCALE));
+  const width = Math.max(minW, Math.min(maxW, Math.round(bounds.width)));
+  const height = Math.round(width / BREADBOARD_ASPECT);
+
+  const minX = MIN_BOARD_VISIBLE_PX - width;
+  const maxX = canvasW - MIN_BOARD_VISIBLE_PX;
+  const x = minX <= maxX
+    ? Math.max(minX, Math.min(maxX, Math.round(bounds.x)))
+    : Math.round((canvasW - width) / 2);
+
+  const minY = MIN_BOARD_VISIBLE_PX - height;
+  const maxY = canvasH - MIN_BOARD_VISIBLE_PX;
+  const y = minY <= maxY
+    ? Math.max(minY, Math.min(maxY, Math.round(bounds.y)))
+    : Math.round((canvasH - height) / 2);
+
+  return { x, y, width, height };
+}
+
+export function computeTransformedBreadboardBounds(
+  canvasW: number,
+  canvasH: number,
+  isCompact: boolean,
+  transform: BoardUserTransform
+): BoardBounds {
+  const fit = getAutoFitBreadboardBounds(canvasW, canvasH, isCompact);
+  const clampedScale = Math.max(MIN_BOARD_SCALE, Math.min(MAX_BOARD_SCALE, transform.scale));
+  const width = Math.round(fit.width * clampedScale);
+  const height = Math.round(width / BREADBOARD_ASPECT);
+  const x = Math.round((canvasW - width) / 2 + transform.offsetXRatio * canvasW);
+  const y = Math.round((canvasH - height) / 2 + transform.offsetYRatio * canvasH);
+  return clampBreadboardBounds({ x, y, width, height }, canvasW, canvasH, fit);
+}
+
+export function deriveUserTransformFromBounds(
+  bounds: BoardBounds,
+  canvasW: number,
+  canvasH: number,
+  fitBounds: BoardBounds
+): BoardUserTransform {
+  const rawScale = fitBounds.width > 0 ? bounds.width / fitBounds.width : 1;
+  const scale = Math.max(MIN_BOARD_SCALE, Math.min(MAX_BOARD_SCALE, rawScale));
+  const offsetXRatio = canvasW > 0 ? (bounds.x - (canvasW - bounds.width) / 2) / canvasW : 0;
+  const offsetYRatio = canvasH > 0 ? (bounds.y - (canvasH - bounds.height) / 2) / canvasH : 0;
+  return { scale, offsetXRatio, offsetYRatio };
+}
+
+export function zoomBreadboardAroundPoint(
+  current: BoardBounds,
+  targetScale: number,
+  focal: { x: number; y: number },
+  canvasW: number,
+  canvasH: number,
+  fitBounds: BoardBounds
+): BoardBounds {
+  const scale = Math.max(MIN_BOARD_SCALE, Math.min(MAX_BOARD_SCALE, targetScale));
+  const nextW = Math.round(fitBounds.width * scale);
+  const nextH = Math.round(nextW / BREADBOARD_ASPECT);
+  const relX = current.width > 0 ? (focal.x - current.x) / current.width : 0.5;
+  const relY = current.height > 0 ? (focal.y - current.y) / current.height : 0.5;
+  const nextX = Math.round(focal.x - relX * nextW);
+  const nextY = Math.round(focal.y - relY * nextH);
+  return clampBreadboardBounds({ x: nextX, y: nextY, width: nextW, height: nextH }, canvasW, canvasH, fitBounds);
+}
+
+export function resizeBreadboardFromCorner(
+  corner: ResizeCorner,
+  targetWidth: number,
+  anchorX: number,
+  anchorY: number,
+  canvasW: number,
+  canvasH: number,
+  fitBounds: BoardBounds
+): BoardBounds {
+  const minW = Math.max(120, Math.round(fitBounds.width * MIN_BOARD_SCALE));
+  const maxW = Math.max(minW, Math.round(fitBounds.width * MAX_BOARD_SCALE));
+  const width = Math.max(minW, Math.min(maxW, Math.round(targetWidth)));
+  const height = Math.round(width / BREADBOARD_ASPECT);
+  const x = corner === 'nw' || corner === 'sw' ? Math.round(anchorX - width) : Math.round(anchorX);
+  const y = corner === 'nw' || corner === 'ne' ? Math.round(anchorY - height) : Math.round(anchorY);
+  return clampBreadboardBounds({ x, y, width, height }, canvasW, canvasH, fitBounds);
 }

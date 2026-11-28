@@ -8,6 +8,8 @@ import starOutlineIcon from '../assets/figma/icon-star-outline.svg'
 import binocularsIcon from '../assets/figma/md-binoculars.svg'
 import sortIcon from '../assets/figma/md-sort.svg'
 import { EnrolledCarousel } from '../components/EnrolledCarousel'
+import { ScribbyDoLink } from '../components/ScribbyDoLink'
+import { useOptionalScribbySplit } from '../components/scribbySplit'
 import { moduleDetailQuery } from '../data/learn'
 import { usePrefetch } from '../lib/usePrefetch'
 import { FilterMenu, matches, SearchToggle, sortBy, SortMenu, type SortOption } from '../components/ListControls'
@@ -157,6 +159,7 @@ export function Modules() {
 
   const loading = modules.isPending || enrollments.isPending
   const error = modules.error ?? enrollments.error
+  const isSplit = useOptionalScribbySplit()?.mode === 'split'
 
   return (
     <div className="-ml-13 flex h-full flex-col">
@@ -165,6 +168,12 @@ export function Modules() {
         title="Currently Enrolled"
         actions={
           <>
+            {!isSplit && (
+              <>
+                <ScribbyDoLink to="/modules/scribby-do" caption="Sandbox" />
+                <span className="mx-6 h-28 w-px bg-chip" aria-hidden="true" />
+              </>
+            )}
             <IconButton
               icon={starDarkIcon}
               label={favoritesOnly ? 'Show all modules' : 'Show favorites only'}

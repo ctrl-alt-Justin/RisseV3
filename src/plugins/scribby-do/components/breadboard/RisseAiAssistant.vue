@@ -1,5 +1,5 @@
 <template>
-  <div class="risse-ai-container">
+  <div class="risse-ai-container" :class="{ 'is-embedded': embedded }">
     <!-- 1. Floating Launcher Button (when window is closed) -->
     <transition name="risse-pop">
       <button
@@ -40,7 +40,7 @@
         v-if="isOpen"
         ref="windowEl"
         class="risse-ai-window"
-        :class="{ 'is-minimized': isMinimized, 'is-inspector-open': showDiagnosticInspector }"
+        :class="{ 'is-minimized': isMinimized, 'is-inspector-open': isDev && showDiagnosticInspector }"
         :style="windowStyle"
         @mousedown.stop
         @click.stop
@@ -80,8 +80,9 @@
 
           <!-- Header Controls -->
           <div class="risse-ai-window__controls" @mousedown.stop>
-            <!-- Toggle Dev Diagnostics -->
+            <!-- Toggle Dev Diagnostics (Dev Only) -->
             <button
+              v-if="isDev"
               type="button"
               class="ctrl-btn"
               :class="{ 'ctrl-btn--active': showDiagnosticInspector }"
@@ -149,9 +150,9 @@
 
         <!-- Window Body (Hidden if minimized) -->
         <div v-show="!isMinimized" class="risse-ai-window__body">
-          <!-- Dev Diagnostic Inspector Drawer -->
+          <!-- Dev Diagnostic Inspector Drawer (Dev Only) -->
           <transition name="drawer">
-            <div v-if="showDiagnosticInspector" class="risse-diagnostic-drawer">
+            <div v-if="isDev && showDiagnosticInspector" class="risse-diagnostic-drawer">
               <div class="drawer-header">
                 <div class="drawer-header__title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-amber-600">
@@ -392,6 +393,7 @@ const props = defineProps<{
   revision: number;
   activeHighlights?: VisualReference[];
   lessonId?: string;
+  embedded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -400,6 +402,7 @@ const emit = defineEmits<{
 }>();
 
 // ── State ──────────────────────────────────────────────────────────────────
+const isDev = import.meta.env.DEV;
 const isOpen = ref(false);
 const isMinimized = ref(false);
 const showDiagnosticInspector = ref(false);
@@ -463,9 +466,10 @@ const circuitStateSummary = computed(() => {
 
 const windowStyle = computed(() => {
   if (!windowPos.value) {
+    const offset = props.embedded ? '8px' : '32px';
     return {
-      bottom: '24px',
-      right: '24px',
+      bottom: offset,
+      right: offset,
     };
   }
   return {
@@ -475,6 +479,13 @@ const windowStyle = computed(() => {
     right: 'auto',
   };
 });
+
+watch(
+  () => props.embedded,
+  () => {
+    windowPos.value = null;
+  }
+);
 
 // ── Methods ────────────────────────────────────────────────────────────────
 function formatCurrentTime(): string {
@@ -497,10 +508,13 @@ function closeAssistant() {
 }
 
 function toggleDiagnosticInspector() {
+  if (!isDev) return;
   showDiagnosticInspector.value = !showDiagnosticInspector.value;
 }
 
 function clearChat() {
+  activeRequest?.abort();
+  history.length = 0;
   messages.value = [
     {
       role: 'assistant',
@@ -658,11 +672,15 @@ function startDrag(e: MouseEvent) {
   isDragging.value = true;
 
   const rect = windowEl.value.getBoundingClientRect();
+  const parentRect = props.embedded
+    ? (windowEl.value.offsetParent as HTMLElement | null)?.getBoundingClientRect()
+    : null;
+
   dragStart.value = {
     mouseX: e.clientX,
     mouseY: e.clientY,
-    initialX: rect.left,
-    initialY: rect.top,
+    initialX: parentRect ? rect.left - parentRect.left : rect.left,
+    initialY: parentRect ? rect.top - parentRect.top : rect.top,
   };
 
   window.addEventListener('mousemove', onDragMove);
@@ -670,9 +688,20 @@ function startDrag(e: MouseEvent) {
 }
 
 function onDragMove(e: MouseEvent) {
-  if (!isDragging.value) return;
+  if (!isDragging.value || !windowEl.value) return;
   const dx = e.clientX - dragStart.value.mouseX;
   const dy = e.clientY - dragStart.value.mouseY;
+
+  if (props.embedded) {
+    const parentRect = (windowEl.value.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+    const winW = windowEl.value.offsetWidth || 320;
+    const maxW = parentRect ? Math.max(8, parentRect.width - Math.min(winW, parentRect.width - 16) - 8) : 8;
+    const maxH = parentRect ? Math.max(8, parentRect.height - 80) : 8;
+    const newX = Math.max(8, Math.min(maxW, dragStart.value.initialX + dx));
+    const newY = Math.max(8, Math.min(maxH, dragStart.value.initialY + dy));
+    windowPos.value = { x: newX, y: newY };
+    return;
+  }
 
   const newX = Math.max(10, Math.min(window.innerWidth - 360, dragStart.value.initialX + dx));
   const newY = Math.max(10, Math.min(window.innerHeight - 100, dragStart.value.initialY + dy));
@@ -703,8 +732,8 @@ onUnmounted(() => {
 /* ── 1. Floating Launcher Button ── */
 .risse-ai-launcher {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  bottom: 32px;
+  right: 32px;
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -818,6 +847,21 @@ onUnmounted(() => {
   height: auto !important;
   min-height: unset;
   resize: none;
+}
+
+.risse-ai-container.is-embedded .risse-ai-launcher {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 240;
+}
+
+.risse-ai-container.is-embedded .risse-ai-window {
+  position: absolute;
+  z-index: 350;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  min-width: 260px;
 }
 
 /* Header */
