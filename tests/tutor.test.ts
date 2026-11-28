@@ -113,12 +113,28 @@ test('Tutor API validates access and streams grounded replies', async (t) => {
 
   await t.test('sets the assistant response format for a Scribby Do circuit snapshot', async () => {
     truncated = false
-    const attachment = { name: 'scribby-do-circuit.json', text: '{"revision":2,"components":[]}' }
-    const response = await ask({ ...request, context: 'breadboard', draft: { question: 'What do I place first?', attachment } })
+    const attachment = {
+      name: 'scribby-do-circuit.json',
+      text: JSON.stringify({
+        revision: 2,
+        components: [],
+        mentorActivity: {
+          goal: 'Light up an LED',
+          currentStepNumber: 1,
+          totalSteps: 4,
+          currentStepInstruction: 'Place breadboard',
+          completedSteps: [],
+          allStepsCompleted: false,
+        },
+      }),
+    }
+    const response = await ask({ ...request, context: 'breadboard', draft: { question: 'What should I do next?', attachment } })
     assert.equal(response.status, 200)
     assert.deepEqual((await events(response)).at(-1), { done: true })
     assert.match(providerPrompt.systemInstruction.parts[0].text, /Scribby Do simulator/)
+    assert.match(providerPrompt.systemInstruction.parts[0].text, /mentorActivity/)
     assert.match(providerPrompt.systemInstruction.parts[0].text, /visualReferences/)
     assert.match(providerPrompt.contents.at(-1)!.parts[0].text, /"revision":2/)
+    assert.match(providerPrompt.contents.at(-1)!.parts[0].text, /"mentorActivity"/)
   })
 })

@@ -362,6 +362,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import type { CircuitState, PlacedComponent, JumperWire } from '../../types/breadboard/circuit';
 import type { CircuitEvaluation } from '../../engine/breadboard/circuitEngine';
+import type { MentorActivitySnapshot } from '../../engine/breadboard/guideSchema';
 import {
   buildCircuitContextSnapshot,
   type CircuitContextSnapshot
@@ -392,6 +393,7 @@ const props = defineProps<{
   circuitEval: CircuitEvaluation;
   revision: number;
   activeHighlights?: VisualReference[];
+  mentorActivity?: MentorActivitySnapshot;
   lessonId?: string;
   embedded?: boolean;
 }>();
@@ -425,12 +427,22 @@ const isDragging = ref(false);
 const dragStart = ref({ mouseX: 0, mouseY: 0, initialX: 0, initialY: 0 });
 
 // Quick actions list
-const quickActions = [
+const baseQuickActions = [
   { icon: '🔍', label: 'Analyze Circuit', prompt: 'Please inspect my breadboard and give me a full diagnostic check.' },
   { icon: '💡', label: "Why isn't my LED lit?", prompt: "Why isn't my LED lighting up? Check the power, wires, and polarity." },
   { icon: '⚡', label: 'Check Power Rails', prompt: 'Are my battery and power rails properly connected and powered?' },
   { icon: '⚠️', label: 'Check for Shorts', prompt: 'Is there any short circuit or safety hazard in my current wiring?' },
 ];
+
+const quickActions = computed(() => {
+  if (props.mentorActivity) {
+    return [
+      { icon: '🧭', label: 'What should I do next?', prompt: 'Based on my goal and current step, what should I do next?' },
+      ...baseQuickActions,
+    ];
+  }
+  return baseQuickActions;
+});
 
 // Initial welcome message
 const messages = ref<ChatMessage[]>([
@@ -597,6 +609,7 @@ async function submitUserMessage() {
       summary: snapshot.electricalState.summary,
       diagnosticMessage: snapshot.electricalState.diagnosticMessage,
     },
+    ...(props.mentorActivity ? { mentorActivity: props.mentorActivity } : {}),
     abbreviated: snapshot.components.length > 16 || snapshot.wires.length > 24,
   });
   const draft = { question: query, attachment: { name: "scribby-do-circuit.json", text: snapshotText } };

@@ -151,6 +151,8 @@ export async function serveTutor(req: IncomingMessage & { body?: unknown }, res:
       buildTeachingDirectives(decision),
       body.context === 'breadboard' ? [
         'The student is using the Scribby Do simulator. Use the attached circuit snapshot as reference data about the simulated board.',
+        'If mentorActivity is present in the attached snapshot, it specifies the teacher’s End Goal (goal), completedSteps, totalSteps, and the student’s current active step (currentStepNumber and currentStepInstruction).',
+        'Guide the student toward accomplishing the current active step (and ultimately the End Goal), spot mistakes relevant to that step (such as a missing resistor, reversed LED, unpowered rail, or short circuit), and use visualReferences to highlight what needs fixing—without jumping ahead to locked future steps.',
         'Respond with a JSON object containing message (the student-facing reply) and visualReferences (an array, empty if none).',
         'Each visual reference has type hole, wire, component, or terminal, and role problem, information, or solution.',
         'Use an id from the snapshot for a hole, wire, or component reference. For a terminal reference use componentId and terminal from the snapshot.',

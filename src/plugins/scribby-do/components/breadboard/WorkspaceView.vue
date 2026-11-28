@@ -268,6 +268,7 @@
         :circuit-eval="circuitEval"
         :revision="circuitRevision"
         :active-highlights="activeAiHighlights"
+        :mentor-activity="mentorActivitySnapshot"
         :embedded="layoutMode === 'split'"
         @highlight-references="onSetAiHighlights"
         @clear-highlights="onClearAiHighlights"
@@ -301,6 +302,7 @@
 
       <GuidePanel
         :mentor-guide="mentorGuide"
+        :guide-progress="mentorGuideProgress"
         :diagnostic-message="circuitEval.diagnosticMessage"
         :is-powered="circuitEval.isPowered"
         :led-lit="circuitEval.ledLit"
@@ -308,6 +310,7 @@
         :is-burned-out="circuitEval.ledBurnedOut"
         :has-breadboard="hasBreadboard"
         :has-battery="hasBattery"
+        @complete-manual-step="onCompleteManualStep"
       />
 
       <!-- Subtle dev action bar at bottom of panel when debug is active -->
@@ -330,6 +333,11 @@ import GuidePanel from './GuidePanel.vue';
 import RisseAiAssistant from './RisseAiAssistant.vue';
 import { getAllHoles, findNearestHole } from '../../engine/breadboard/breadboardTopology';
 import { evaluateCircuit, type CircuitEvaluation } from '../../engine/breadboard/circuitEngine';
+import {
+  buildMentorActivitySnapshot,
+  evaluateMentorGuideProgress,
+  parseMentorGuide,
+} from '../../engine/breadboard/guideSchema';
 import {
   slotComponentOnBreadboard,
   reslotComponentForBoard,
@@ -452,6 +460,41 @@ watch(
 const circuitEval = computed<CircuitEvaluation>(() => {
   return evaluateCircuit(props.circuit.components, props.circuit.wires);
 });
+
+const manualCompletedStepIds = ref<Set<string>>(new Set());
+
+function onCompleteManualStep(stepId: string) {
+  manualCompletedStepIds.value = new Set([...manualCompletedStepIds.value, stepId]);
+}
+
+watch(
+  () => props.mentorGuide,
+  () => {
+    manualCompletedStepIds.value = new Set();
+  }
+);
+
+watch(
+  () => props.circuit.components.length + props.circuit.wires.length,
+  (totalCount) => {
+    if (totalCount === 0 && manualCompletedStepIds.value.size > 0) {
+      manualCompletedStepIds.value = new Set();
+    }
+  }
+);
+
+const parsedMentorGuide = computed(() => parseMentorGuide(props.mentorGuide));
+const mentorGuideProgress = computed(() =>
+  evaluateMentorGuideProgress(
+    parsedMentorGuide.value,
+    props.circuit,
+    circuitEval.value,
+    manualCompletedStepIds.value
+  )
+);
+const mentorActivitySnapshot = computed(() =>
+  buildMentorActivitySnapshot(mentorGuideProgress.value)
+);
 
 const hasBreadboard = computed(() =>
   props.circuit.components.some(c => c.type === 'breadboard')
