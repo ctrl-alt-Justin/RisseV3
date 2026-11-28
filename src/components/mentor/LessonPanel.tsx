@@ -1,10 +1,20 @@
-import { Check, Lock, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Check, ChevronDown, FlaskConical, Lock, Trash2 } from 'lucide-react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { useDeleteLesson, useSetPrerequisite, useUpdateLesson } from '../../data/mentor'
+import {
+  EXPERIENCE_CONFIG_EVENT,
+  hasLocalExperienceConfig,
+} from '../../experimental/resolveLessonExperience'
 import type { LessonPrerequisite, ModuleLesson, RichDoc } from '../../lib/database.types'
 import { useDebouncedPatch } from '../../lib/useDebouncedPatch'
 import { RichTextEditor } from '../RichTextEditor'
-import { SectionLabel } from '../ui'
+import { LoadingState, SectionLabel } from '../ui'
+
+const MentorInteractiveLessonEditor = lazy(() =>
+  import('../../experimental/MentorInteractiveLessonEditor').then((m) => ({
+    default: m.MentorInteractiveLessonEditor,
+  })),
+)
 
 type Props = {
   moduleId: string
@@ -37,6 +47,23 @@ export function LessonPanel({ moduleId, lesson, index, lessons, prerequisites, o
   const setPrereq = useSetPrerequisite(moduleId)
   const del = useDeleteLesson(moduleId)
   const [title, setTitle] = useState(lesson.title)
+  const [content, setContent] = useState<RichDoc | null>(lesson.content)
+  const [interactiveOpen, setInteractiveOpen] = useState(false)
+  const [hasCustomInteractive, setHasCustomInteractive] = useState(() =>
+    hasLocalExperienceConfig(lesson.id),
+  )
+
+  useEffect(() => {
+    const sync = (e: Event) => {
+      const detail = (e as CustomEvent<{ lessonId?: string }>).detail
+      if (!detail?.lessonId || detail.lessonId === lesson.id) {
+        setHasCustomInteractive(hasLocalExperienceConfig(lesson.id))
+      }
+    }
+    window.addEventListener(EXPERIENCE_CONFIG_EVENT, sync)
+    return () => window.removeEventListener(EXPERIENCE_CONFIG_EVENT, sync)
+  }, [lesson.id])
+
   const { queue: save } = useDebouncedPatch<{ title?: string; content?: RichDoc }>((patch) =>
     update.mutate({ id: lesson.id, ...patch }),
   )
@@ -125,13 +152,57 @@ export function LessonPanel({ moduleId, lesson, index, lessons, prerequisites, o
         <div className="mt-12">
           <RichTextEditor
             value={lesson.content}
-            onChange={(doc) => save({ content: doc })}
+            onChange={(doc) => {
+              setContent(doc)
+              save({ content: doc })
+            }}
             placeholder="Write the lesson: explanations, steps, images, tables…"
             minHeight={360}
             ariaLabel={`Content for ${lesson.title}`}
           />
         </div>
       </div>
+
+      {/* Experimental interactive authoring (isolated inside src/experimental/) */}
+      <div className="mt-24 rounded-card border border-chip bg-paper/70">
+        <button
+          type="button"
+          aria-expanded={interactiveOpen}
+          onClick={() => setInteractiveOpen((o) => !o)}
+          className="flex w-full items-center justify-between gap-12 rounded-card px-20 py-14 text-left transition-colors hover:bg-gold/10"
+        >
+          <span className="flex items-center gap-10">
+            <FlaskConical className="size-18 text-orange" />
+            <span className="text-body font-bold text-ink">Interactive Activity (Beta)</span>
+            <span
+              className={`rounded-full px-10 py-2 text-tiny font-medium ${
+                hasCustomInteractive
+                  ? 'border border-orange/35 bg-gold/20 text-flame'
+                  : 'border border-chip bg-white text-subtle'
+              }`}
+            >
+              {hasCustomInteractive ? 'Custom config' : 'Auto-adapt'}
+            </span>
+          </span>
+          <ChevronDown
+            className={`size-18 text-subtle transition-transform ${interactiveOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
+
+        {interactiveOpen && (
+          <div className="border-t border-chip p-18">
+            <Suspense fallback={<LoadingState label="Loading interactive authoring…" />}>
+              <MentorInteractiveLessonEditor
+                key={lesson.id}
+                lessonId={lesson.id}
+                lessonTitle={title}
+                lessonContent={content}
+              />
+            </Suspense>
+          </div>
+        )}
+      </div>
+
       {update.error && <p className="mt-10 text-caption text-flame">Couldn’t save: {update.error.message}</p>}
     </section>
   )

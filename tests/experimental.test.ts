@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { parseRichDocToExperience } from '../src/experimental/parseRichDocToExperience.ts'
-import { resolveLessonExperience } from '../src/experimental/resolveLessonExperience.ts'
+import {
+  clearLocalExperienceConfig,
+  getLocalExperienceConfig,
+  hasLocalExperienceConfig,
+  resolveLessonExperience,
+  saveLocalExperienceConfig,
+} from '../src/experimental/resolveLessonExperience.ts'
 import type { LessonExperience, RichDoc } from '../src/experimental/types.ts'
 
 function textNode(text: string, bold = false) {
@@ -284,5 +290,74 @@ describe('resolveLessonExperience 3-tier fallback', () => {
     )
 
     assert.deepEqual(resolved, override)
+  })
+
+  it('persists mentor-authored localStorage configs and reverts to auto-adapt when cleared', () => {
+    const store = new Map<string, string>()
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v)
+        },
+        removeItem: (k: string) => {
+          store.delete(k)
+        },
+      },
+    })
+
+    try {
+      const lesson = {
+        id: 'lesson-local-1',
+        title: 'Sensors',
+        content: {
+          type: 'doc' as const,
+          content: [
+            paragraph(textNode('First detailed paragraph introducing how input sensors work.')),
+            paragraph(textNode('Second detailed paragraph explaining calibration steps.')),
+          ],
+        },
+      }
+
+      assert.equal(hasLocalExperienceConfig(lesson.id), false)
+      assert.equal(resolveLessonExperience(lesson)?.kind, 'guided-reveal')
+
+      const customDiagram: LessonExperience = {
+        kind: 'interactive-diagram',
+        title: 'Custom Sensor Map',
+        introText: 'Tap pins below',
+        imageUrl: 'https://example.com/sensor-board.png',
+        imageAlt: 'Sensor board',
+        hotspots: [
+          {
+            id: 'pin-1',
+            x: 40,
+            y: 55,
+            label: 'Thermistor',
+            category: 'Input',
+            description: 'Changes resistance based on temperature.',
+          },
+        ],
+        outroText: '',
+        remainingContent: null,
+      }
+
+      saveLocalExperienceConfig(lesson.id, customDiagram)
+      assert.equal(hasLocalExperienceConfig(lesson.id), true)
+      assert.deepEqual(getLocalExperienceConfig(lesson.id), customDiagram)
+      assert.deepEqual(resolveLessonExperience(lesson), customDiagram)
+
+      clearLocalExperienceConfig(lesson.id)
+      assert.equal(hasLocalExperienceConfig(lesson.id), false)
+      assert.equal(resolveLessonExperience(lesson)?.kind, 'guided-reveal')
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, 'localStorage', descriptor)
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage
+      }
+    }
   })
 })

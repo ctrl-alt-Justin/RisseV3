@@ -1,24 +1,46 @@
+import { Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import addIcon from '../../assets/figma/icon-add.svg'
 import { EmptyState, ErrorState, IconButton, LoadingState, PageHeader, PillButton, SectionLabel } from '../../components/ui'
-import { useClasses, useCreateClass, type ClassSummary, classDetailQuery } from '../../data/mentor'
+import { useClasses, useCreateClass, useDeleteClass, type ClassSummary, classDetailQuery } from '../../data/mentor'
 import { useProfile } from '../../data/queries'
 import { firstName } from '../../lib/format'
 import { usePrefetch } from '../../lib/usePrefetch'
 
 function ClassCard({ cls }: { cls: ClassSummary }) {
   const prefetch = usePrefetch()
+  const del = useDeleteClass()
   return (
     <Link
       to={`/classes/${cls.id}`}
       {...prefetch(() => classDetailQuery(cls.id))}
-      className="relative flex h-162 flex-col justify-between rounded-card border border-muted p-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
+      className="group relative flex h-162 flex-col justify-between rounded-card border border-muted p-30 transition-[border-color,box-shadow] hover:border-orange hover:shadow-glow focus-visible:outline-2 focus-visible:outline-orange"
     >
-      <span className="min-w-0">
+      <span className="min-w-0 pr-36">
         {cls.subject && <span className="mb-4 block truncate text-caption text-subtle">{cls.subject}</span>}
         <span className="block truncate text-heading leading-[1.2] text-ink">{cls.name}</span>
       </span>
+      <button
+        type="button"
+        aria-label={`Delete ${cls.name}`}
+        title="Delete class"
+        disabled={del.isPending}
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          if (
+            window.confirm(
+              `Delete “${cls.name}”? Students and module assignments in this class will be unlinked (students keep their own progress).`,
+            )
+          ) {
+            del.mutate(cls.id)
+          }
+        }}
+        className="absolute top-18 right-18 flex size-36 items-center justify-center rounded-full text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-chip/60 hover:text-flame disabled:opacity-50"
+      >
+        <Trash2 className="size-18" />
+      </button>
       <span className="flex items-baseline justify-between text-body leading-[1.2] text-muted">
         <span>
           {cls.studentCount} {cls.studentCount === 1 ? 'Student' : 'Students'}

@@ -283,10 +283,10 @@ export function LessonView() {
                 ref={scrollRef}
                 className={`lesson-prose min-h-0 flex-1 overflow-y-auto pt-56 ${
                   isSplit
-                    ? 'pr-36 pb-140 pl-44'
+                    ? 'pr-32 pb-84 pl-40'
                     : chatOpen
                       ? 'is-compact pr-60 pb-60 pl-86'
-                      : 'pr-90 pb-180 pl-86'
+                      : 'pr-86 pb-96 pl-86'
                 }`}
               >
                 {status === 'locked' ? (
@@ -360,27 +360,32 @@ export function LessonView() {
                 </footer>
                 {complete.error && <p className="mt-8 text-caption text-flame">{complete.error.message}</p>}
               </div>
-
-              {/* Risse, in the panel's corner (MODULES_1) */}
-              {!chatOpen && (
-                <button
-                  type="button"
-                  aria-label="Chat with Risse"
-                  title="Chat with Risse"
-                  onClick={() => setChatOpen(true)}
-                  className="group absolute right-70 bottom-40 size-122 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange"
-                >
-                  <img
-                    src={mascot}
-                    alt=""
-                    className="size-full transition-[transform,filter] duration-200 ease-out group-hover:scale-110 group-hover:drop-shadow-[0_0.8rem_1.2rem_rgb(0_0_0/0.35)] group-focus-visible:scale-110"
-                  />
-                </button>
-              )}
             </>
           )}
         </div>
       </div>
+
+      {/* Floating RisseCharacter (AI chat launcher) — zero layout footprint */}
+      {!chatOpen && lesson && status !== 'locked' && (
+        <button
+          type="button"
+          aria-label="Chat with Risse"
+          title="Chat with Risse"
+          onClick={() => setChatOpen(true)}
+          className={`group pointer-events-auto absolute z-30 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange ${
+            isSplit ? 'right-18 bottom-18 size-68' : 'right-24 bottom-24 size-84'
+          }`}
+        >
+          <span className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-night/90 px-10 py-3 text-tiny font-medium text-paper opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            Ask Risse
+          </span>
+          <img
+            src={mascot}
+            alt=""
+            className="size-full drop-shadow-[0_0.6rem_1rem_rgb(0_0_0/0.25)] transition-[transform,filter] duration-200 ease-out group-hover:scale-110 group-hover:drop-shadow-[0_0.8rem_1.4rem_rgb(0_0_0/0.35)] group-focus-visible:scale-110"
+          />
+        </button>
+      )}
 
       {/* Module finished → star earned */}
       {celebrate && data && (

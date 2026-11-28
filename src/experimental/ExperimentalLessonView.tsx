@@ -1,10 +1,14 @@
 import { FlaskConical, RotateCcw } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { RichTextView } from '../components/RichTextEditor'
 import { CompareClassifyEngine } from './CompareClassifyEngine'
 import { GuidedRevealEngine } from './GuidedRevealEngine'
 import { InteractiveDiagramEngine } from './InteractiveDiagramEngine'
-import { resolveLessonExperience } from './resolveLessonExperience'
+import {
+  EXPERIENCE_CONFIG_EVENT,
+  LOCAL_EXPERIENCE_CONFIG_PREFIX,
+  resolveLessonExperience,
+} from './resolveLessonExperience'
 import type { LessonExperience, RichDoc } from './types'
 import { useExperimentalProgress } from './useExperimentalProgress'
 
@@ -15,6 +19,7 @@ interface ExperimentalLessonViewProps {
     content: RichDoc | null
   }
   userId: string
+  overrideExperience?: LessonExperience | null
 }
 
 function modeLabel(kind: LessonExperience['kind']): string {
@@ -23,8 +28,39 @@ function modeLabel(kind: LessonExperience['kind']): string {
   return 'Guided Steps'
 }
 
-export function ExperimentalLessonView({ lesson, userId }: ExperimentalLessonViewProps) {
-  const experience = useMemo(() => resolveLessonExperience(lesson), [lesson])
+export function ExperimentalLessonView({
+  lesson,
+  userId,
+  overrideExperience,
+}: ExperimentalLessonViewProps) {
+  const [, setConfigVersion] = useState(0)
+
+  useEffect(() => {
+    if (overrideExperience !== undefined) return
+    const onConfigEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ lessonId?: string }>).detail
+      if (!detail?.lessonId || detail.lessonId === lesson.id) {
+        setConfigVersion((v) => v + 1)
+      }
+    }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === `${LOCAL_EXPERIENCE_CONFIG_PREFIX}${lesson.id}`) {
+        setConfigVersion((v) => v + 1)
+      }
+    }
+    window.addEventListener(EXPERIENCE_CONFIG_EVENT, onConfigEvent)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener(EXPERIENCE_CONFIG_EVENT, onConfigEvent)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [lesson.id, overrideExperience])
+
+  const experience =
+    overrideExperience !== undefined
+      ? overrideExperience
+      : resolveLessonExperience(lesson)
+
   const {
     progress,
     markStarted,

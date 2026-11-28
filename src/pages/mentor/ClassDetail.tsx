@@ -357,16 +357,26 @@ export function ClassDetail() {
             </Link>
             <button
               type="button"
+              disabled={del.isPending}
               onClick={() => {
-                if (window.confirm(`Delete “${detail.data!.cls.name}”? Students keep their own progress.`))
-                  del.mutate(classId, { onSuccess: () => navigate('/classes') })
+                if (
+                  window.confirm(
+                    `Delete “${detail.data!.cls.name}”? Students and module assignments in this class will be unlinked (students keep their own progress).`,
+                  )
+                )
+                  del.mutate(classId, { onSuccess: () => navigate('/classes', { replace: true }) })
               }}
-              className="flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame"
+              className="flex items-center gap-8 rounded-full px-16 py-8 text-body text-subtle hover:bg-chip/60 hover:text-flame disabled:opacity-50"
             >
-              <Trash2 className="size-18" /> Delete class
+              <Trash2 className="size-18" /> {del.isPending ? 'Deleting…' : 'Delete class'}
             </button>
             </div>
           </header>
+          {del.error && (
+            <p role="alert" className="mb-12 pl-10 text-caption text-flame">
+              Could not delete class: {del.error.message}
+            </p>
+          )}
 
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_46rem] grid-rows-[minmax(0,1fr)] gap-40">
             <section className="flex min-h-0 flex-col">

@@ -150,7 +150,8 @@ export function useDeleteClass() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => must(await supabase.from('classes').delete().eq('id', id)),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      qc.removeQueries({ queryKey: mentorKeys.class(id) })
       qc.invalidateQueries({ queryKey: mentorKeys.classes })
       qc.invalidateQueries({ queryKey: mentorKeys.standings })
     },
