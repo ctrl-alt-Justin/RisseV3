@@ -4,10 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import mascot from '../assets/figma/mascot.webp'
 import { ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
-import { RisseChat } from '../components/RisseChat'
+import { LessonChat } from '../components/RisseChat'
+import { ScribbyDoLink } from '../components/ScribbyDoLink'
 import { ErrorState, LoadingState, PillButton } from '../components/ui'
 import { useCompleteLesson, useModuleDetail, useOpenLesson, type ModuleDetail } from '../data/learn'
 import { useLessonTimer } from '../data/studyTime'
+import { useModulePlugins } from '../data/modulePlugins'
 import { useFavorites, useToggleFavorite } from '../data/queries'
 
 /*
@@ -111,6 +113,11 @@ export function LessonView() {
   const index = data?.lessons.findIndex((l) => l.id === lessonId) ?? -1
   const lesson = index >= 0 ? data!.lessons[index] : null
   const status = lesson ? data!.status.get(lesson.id) : undefined
+  const plugins = useModulePlugins(moduleId, Boolean(status && status !== 'locked'))
+  const activity = status && status !== 'locked'
+    ? plugins.data?.find((plugin) => plugin.lesson_id === lessonId) : undefined
+  const completionActivity = data?.enrollment?.completed_at
+    ? plugins.data?.find((plugin) => plugin.lesson_id === null) : undefined
   const prev = index > 0 ? data!.lessons[index - 1] : null
   const next = data && index >= 0 && index < data.lessons.length - 1 ? data.lessons[index + 1] : null
 
@@ -136,6 +143,7 @@ export function LessonView() {
   }
 
   const go = (id: string) => navigate(`/modules/${moduleId}/lessons/${id}`)
+  const showChat = chatOpen && lesson && status !== 'locked'
   const tag = data?.module.topics?.[0] || data?.module.topic || data?.module.level
 
   return (
@@ -143,13 +151,13 @@ export function LessonView() {
       <ModuleBackdrop />
 
       {/* MODULES_2: chat column, left of the lesson */}
-      {chatOpen && lesson && (
+      {showChat && (
         <div
           className={`absolute top-0 bottom-36 -left-29 z-10 motion-safe:animate-[recall-pop_200ms_ease-out] ${
             chatWide ? 'right-0' : 'w-495'
           }`}
         >
-          <RisseChat
+          <LessonChat
             key={lesson.id}
             lessonId={lesson.id}
             lessonTitle={lesson.title}
@@ -162,11 +170,11 @@ export function LessonView() {
 
       {/* The lesson panel (soft gold frame + white card) */}
       <div
-        aria-hidden={chatWide}
+        aria-hidden={Boolean(showChat && chatWide)}
         className={`absolute top-16 bottom-20 rounded-[5.2rem] bg-gold/12 p-20 shadow-[0_0_4rem_0.5rem_rgb(247_184_1/0.18)] transition-[left,opacity] duration-500 ease-out ${
-          chatWide ? 'pointer-events-none opacity-0' : 'opacity-100'
+          showChat && chatWide ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
-        style={{ left: `${(chatOpen ? FRAME.open : FRAME.closed) / 10}rem`, right: `${FRAME.right / 10}rem` }}
+        style={{ left: `${(showChat ? FRAME.open : FRAME.closed) / 10}rem`, right: `${FRAME.right / 10}rem` }}
       >
         <div className="relative flex h-full flex-col overflow-hidden rounded-[4rem] bg-[#fcfcfc]">
           {detail.isPending ? (
@@ -260,6 +268,13 @@ export function LessonView() {
                   <p className="text-body text-muted">Your mentor hasn’t written this lesson yet.</p>
                 )}
 
+                {activity && (
+                  <section aria-label="Lesson activity" className="mt-32 rounded-card border border-chip bg-paper px-24 py-16">
+                    <h2 className="mb-8 text-heading text-ink">Scribby Do activity</h2>
+                    <ScribbyDoLink activity={activity} />
+                  </section>
+                )}
+
                 {/* Lesson navigation + completion, at the end of the lesson */}
                 <footer className="mt-56 flex items-center justify-between gap-16 border-t border-chip pt-24">
                   <button
@@ -332,6 +347,7 @@ export function LessonView() {
               You finished <strong className="text-ink">{data.module.title}</strong>. A new white star now shines in Your
               Space. Tap it to take Recall and give it color, then Application to help it grow.
             </p>
+            {completionActivity && <div className="mt-20"><ScribbyDoLink activity={completionActivity} /></div>}
             <div className="mt-28 flex items-center justify-center gap-16">
               <PillButton autoFocus onClick={() => navigate('/')} className="h-49 px-28">
                 See Your Space

@@ -8,7 +8,9 @@ import backIcon from '../assets/figma/lg-back.svg'
 import { LessonGraph, ModuleBackdrop } from '../components/LessonOrbs'
 import { RichTextView } from '../components/RichTextEditor'
 import { ErrorState, IconButton, LoadingState } from '../components/ui'
+import { ScribbyDoLink } from '../components/ScribbyDoLink'
 import { useModuleDetail, useModulePrerequisites, type ModuleDetail } from '../data/learn'
+import { useModulePlugins } from '../data/modulePlugins'
 import { useBadges, useFavorites, useToggleFavorite } from '../data/queries'
 import { badgeArt, EARNED_TIER, LOCKED_TIER } from '../lib/badges'
 
@@ -149,6 +151,9 @@ export function ModuleOverview() {
   const { moduleId = '' } = useParams()
   const navigate = useNavigate()
   const detail = useModuleDetail(moduleId)
+  const plugins = useModulePlugins(moduleId, Boolean(detail.data?.enrollment?.completed_at))
+  const completionActivity = detail.data?.enrollment?.completed_at
+    ? plugins.data?.find((activity) => activity.lesson_id === null) : undefined
   const favorites = useFavorites()
   const toggleFavorite = useToggleFavorite()
   const favorite = !!favorites.data?.some((f) => f.module_id === moduleId)
@@ -192,6 +197,7 @@ export function ModuleOverview() {
               </span>
               <StatusLine detail={detail.data} moduleId={moduleId} />
             </div>
+            {completionActivity && <div className="mt-16"><ScribbyDoLink activity={completionActivity} /></div>}
           </header>
           <div className="absolute top-90 right-39 flex gap-10">
             <IconButton

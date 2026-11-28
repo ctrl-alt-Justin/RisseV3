@@ -26,6 +26,7 @@ export const Library = lazy(() => load.library().then((m) => ({ default: m.Libra
 export const ModuleEditor = lazy(() => load.moduleEditor().then((m) => ({ default: m.ModuleEditor })))
 export const ModuleOverview = lazy(() => load.moduleOverview().then((m) => ({ default: m.ModuleOverview })))
 export const LessonView = lazy(() => load.lessonView().then((m) => ({ default: m.LessonView })))
+export const ScribbyDoPage = lazy(() => import('./pages/ScribbyDoPage').then((m) => ({ default: m.ScribbyDoPage })))
 
 const BY_ROLE: Record<UserRole, (() => Promise<unknown>)[]> = {
   student: [load.moduleOverview, load.lessonView],

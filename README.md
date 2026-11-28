@@ -6,7 +6,7 @@ Web app built from the Risse Figma design: Vite + React + TypeScript + Tailwind,
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the two values (see below)
+cp .env.example .env.local   # then fill in the Supabase and tutor values
 npm run dev                  # http://localhost:5173
 ```
 
@@ -29,6 +29,8 @@ npm run dev                  # http://localhost:5173
    13. `20261125000900_unenroll_progression.sql`: unenrolling also clears the student's Recall / Application answers for that module
    14. `20261125001000_recall_once.sql`: Recall and Application are each taken once (one answer per student per question)
    15. `20261125001100_class_subject.sql`: classes get a subject (the regions of the mentor's Your Space)
+   16. Apply the four `20261126` migrations in order for notebook controls, mentor reporting, and study time, then apply `20261128000000_tutor.sql` for chat history and curriculum search.
+   17. `20261128000100_module_plugins.sql` enables mentor-configured Scribby Do activities.
 
    (Or, with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.)
 3. **Keys**: *Project Settings → API*. Copy the Project URL and the anon/publishable key into `.env.local`.
@@ -44,6 +46,18 @@ update public.profiles set role = 'mentor' where email = 'teacher@example.com';
 Mentors see **Classes** and **Library** instead of the student tabs. Students can't change their own role.
 
 New student accounts start empty. On the Notebooks page, **Or load sample data** fills the account with the content from the Figma design.
+
+## Ask Risse
+
+Set `GOOGLE_GENERATIVE_AI_API_KEY` in `.env.local` for local development and in Vercel's server environment for deployment. Use the RisseVL Supabase URL and publishable key in both environments. The tutor streams through `/api/chat` and searches available published lessons using the student's own Supabase session.
+
+Notebook and project conversations save completed turns, including attached UTF-8 text or code, to the student's log. Standalone Ask Risse conversations stay in memory when **Log** is off. Lesson conversations stay in the current browser tab for the signed-in student, who can save individual replies to Logs. Chat questions, recent conversation history, and attachment text are sent to Gemini when generating a response.
+
+## Scribby Do
+
+In **Library**, open one of your modules, then select **Plugins → Add plugin → Scribby Do**. Choose a lesson or **After module completion**, and write the student guide. Add a separate activity for each placement you want. **Preview** opens the simulator with that guide before publishing. A student's circuit is kept in the current browser tab and scoped to their account and activity.
+
+The simulator source and artwork come from the RissePages `ScribbyDoo` branch at `a2cbdcd`. The optional in-lab tutor uses the same Ask Risse setup and sends a summary of the simulated circuit when the student asks for help.
 
 ## Data model
 

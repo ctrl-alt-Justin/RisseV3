@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import backIcon from '../assets/figma/lg-back.svg'
 import attachIcon from '../assets/figma/icon-attach.svg'
-import kebabIcon from '../assets/figma/icon-kebab.svg'
 import sendIcon from '../assets/figma/icon-send.svg'
 import { ProjectPicker } from '../components/ProjectPicker'
+import { RisseChat } from '../components/RisseChat'
+import { AttachmentStatus, TutorModePicker } from '../components/TutorControls'
 import { IconButton } from '../components/ui'
-import { useCreateLog, useProfile, useProjects } from '../data/queries'
+import { useCreateLog, useProfile } from '../data/queries'
+import { tutorDraft, useTutorAttachment } from '../data/tutor'
 import { firstName } from '../lib/format'
+import { MAX_QUESTION, type TutorDraft, type TutorMode, type TutorTurn } from '../lib/tutorProtocol'
 
 /** LOGS_0 — "Ask Risse": the start screen for a new log. */
 export function AskRisse() {
@@ -18,9 +21,12 @@ export function AskRisse() {
   const [isLog, setIsLog] = useState(true)
   const [project, setProject] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [mode, setMode] = useState<TutorMode>('socratic')
+  const [initialDraft, setInitialDraft] = useState<TutorDraft>()
+  const [turns, setTurns] = useState<TutorTurn[]>([])
+  const attachment = useTutorAttachment()
 
   const profile = useProfile()
-  const projects = useProjects()
   const createLog = useCreateLog()
   const name = firstName(profile.data?.full_name)
 
@@ -28,35 +34,36 @@ export function AskRisse() {
     inputRef.current?.focus()
   }, [])
 
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 3000)
-    return () => clearTimeout(t)
-  }, [notice])
-
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
-    const text = question.trim()
-    if (!text || createLog.isPending) return
+    const draft = tutorDraft(question, attachment.file)
+    if (!draft || createLog.isPending || attachment.reading) return
     if (!isLog) {
-      // TODO: send to the Risse assistant once it exists.
-      setNotice('Sent to Risse')
-      setQuestion('')
+      setInitialDraft(draft)
       return
     }
+    setNotice(null)
     createLog.mutate(
-      { question: text, projectId: project || null },
+      { question: draft.question, projectId: project || null },
       {
-        onSuccess: () => {
-          const target = projects.data?.find((p) => p.id === project)?.name
-          setNotice(`Saved to Logs${target ? ` · ${target}` : ''}`)
-          setQuestion('')
-          inputRef.current?.focus()
-        },
+        onSuccess: (log) => navigate(`/notebooks/logs/${log.id}`, { replace: true, state: { draft, mode } }),
         onError: (err) => setNotice(`Couldn’t save: ${err.message}`),
       },
     )
   }
+
+  if (initialDraft) return (
+    <div className="flex h-full min-h-0 flex-col gap-20 pt-30 pb-24">
+      <header className="flex items-center gap-18">
+        <IconButton icon={backIcon} label="Back" onClick={() => navigate(-1)} className="rotate-90" />
+        <h1 className="text-heading text-ink">Ask Risse</h1>
+      </header>
+      <div className="min-h-0 flex-1 rounded-card bg-white/60 p-24 shadow-card">
+        <RisseChat initialDraft={initialDraft} initialMode={mode} turns={turns}
+          save={(turn) => setTurns((current) => [...current, turn])} canSave />
+      </div>
+    </div>
+  )
 
   return (
     <div className="relative flex h-full flex-col items-center justify-center pb-70">
@@ -66,8 +73,6 @@ export function AskRisse() {
         onClick={() => navigate(-1)}
         className="absolute top-92 -left-22 rotate-90"
       />
-      <IconButton icon={kebabIcon} label="More options" className="absolute top-89 right-9" />
-
       <h1 className="text-center text-[4.045rem] leading-[1.2] text-ink">Where will curiosity take you{name ? `, ${name}` : ''}?</h1>
 
       <form
@@ -81,10 +86,11 @@ export function AskRisse() {
           id="ask-risse"
           ref={inputRef}
           rows={1}
+          maxLength={MAX_QUESTION}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               submit()
             }
@@ -93,7 +99,7 @@ export function AskRisse() {
           className="absolute inset-x-0 top-0 h-90 resize-none bg-transparent px-60 pt-33 text-heading leading-[1.2] text-ink caret-orange outline-none placeholder:text-muted"
         />
 
-        <div className="absolute bottom-25 left-48 flex items-center gap-12">
+        <div className="absolute right-160 bottom-25 left-48 flex min-w-0 items-center gap-12">
           <button
             type="button"
             aria-pressed={isLog}
@@ -104,14 +110,17 @@ export function AskRisse() {
           >
             Log
           </button>
-          <ProjectPicker value={project} onChange={setProject} />
+          {isLog && <ProjectPicker value={project} onChange={setProject} />}
+          <TutorModePicker mode={mode} onChange={setMode} />
+          <AttachmentStatus name={attachment.file?.name} onRemove={() => attachment.replace()} />
         </div>
 
         <input
           ref={fileRef}
           type="file"
+          accept={attachment.accept}
           className="hidden"
-          onChange={(e) => e.target.files?.[0] && setNotice(`Attached ${e.target.files[0].name}`)}
+          onChange={attachment.choose}
         />
         <IconButton
           icon={attachIcon}
@@ -123,13 +132,13 @@ export function AskRisse() {
           icon={sendIcon}
           label="Send"
           type="submit"
-          disabled={!question.trim() || createLog.isPending}
+          disabled={(!question.trim() && !attachment.file) || createLog.isPending || attachment.reading}
           className="absolute right-52 bottom-15 disabled:cursor-not-allowed disabled:opacity-40"
         />
       </form>
 
       <p role="status" aria-live="polite" className="mt-24 h-24 text-body text-subtle">
-        {notice}
+        {attachment.error || notice}
       </p>
     </div>
   )

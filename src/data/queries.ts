@@ -81,7 +81,7 @@ export function useUpdateProject() {
       patch,
     }: {
       id: string
-      patch: Partial<Pick<Project, 'pinned' | 'archived' | 'featured'>>
+      patch: Partial<Pick<Project, 'name' | 'pinned' | 'archived' | 'featured'>>
     }) => must<Project>(await supabase.from('projects').update(patch).eq('id', id).select().single()),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   })
@@ -115,7 +115,7 @@ export function useCreateLog() {
     mutationFn: async (input: { question: string; projectId: string | null; title?: string }) => {
       const question = input.question.trim()
       const title = input.title?.trim() || titleFrom(question)
-      return must(
+      return must<Log>(
         await supabase
           .from('logs')
           .insert({ title, question, project_id: input.projectId })
@@ -127,11 +127,11 @@ export function useCreateLog() {
   })
 }
 
-/** Pin / archive a log (kebab menu in Notebooks). */
+/** Rename, move, pin, or archive a log. */
 export function useUpdateLog() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<Log, 'pinned' | 'archived'>> }) =>
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<Log, 'title' | 'project_id' | 'pinned' | 'archived'>> }) =>
       must<Log>(await supabase.from('logs').update(patch).eq('id', id).select().single()),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.logs }),
   })

@@ -15,12 +15,12 @@ const pinMark = <Pin className="size-18 shrink-0 fill-orange text-orange" aria-l
 export function LogRow({ log }: { log: Log }) {
   return (
     <li className="group relative h-92 shrink-0">
-      <a
-        href={`#log-${log.id}`}
+      <Link
+        to={`/notebooks/logs/${log.id}`}
         className="absolute inset-0 rounded-card transition-colors group-hover:bg-chip/50 focus-visible:outline-2 focus-visible:outline-orange"
       >
         <span className="sr-only">{log.title}</span>
-      </a>
+      </Link>
       <div className="pointer-events-none relative flex h-full items-start pt-21 pr-92 pl-28">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-10 text-heading leading-[1.2] text-ink">

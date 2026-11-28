@@ -5,6 +5,7 @@ import backIcon from '../../assets/figma/lg-back.svg'
 import { ChipSelect, type ChipOption } from '../../components/mentor/ChipSelect'
 import { LessonMap } from '../../components/mentor/LessonMap'
 import { LessonPanel } from '../../components/mentor/LessonPanel'
+import { ModulePluginEditor } from '../../components/mentor/ModulePluginEditor'
 import { ProgressionEditor } from '../../components/mentor/ProgressionEditor'
 import { RichTextEditor } from '../../components/RichTextEditor'
 import { ErrorState, IconButton, LoadingState, SectionLabel } from '../../components/ui'
@@ -110,7 +111,7 @@ function Editor({ module }: { module: Module }) {
   const saving = update.isPending || moveLesson.isPending
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative">
       <IconButton
         icon={backIcon}
         label="Back to library"
@@ -122,7 +123,7 @@ function Editor({ module }: { module: Module }) {
       />
 
       {/* Header */}
-      <header className="flex h-175 shrink-0 items-start gap-24 pt-58 pl-10">
+      <header className="flex min-h-175 items-start gap-24 pt-58 pl-10">
         <div className="min-w-0 flex-1">
           <label htmlFor="module-title" className="sr-only">
             Module title
@@ -181,7 +182,7 @@ function Editor({ module }: { module: Module }) {
       </header>
 
       {/* Body */}
-      <div className="-mr-30 min-h-0 flex-1 overflow-y-auto pr-30 pb-60">
+      <div className="pb-60">
         <section>
           <SectionLabel>Details</SectionLabel>
           <div className="mt-16 ml-28 grid grid-cols-2 gap-20">
@@ -259,6 +260,7 @@ function Editor({ module }: { module: Module }) {
 
         {/* Module-wide: one ladder for the whole module (not per lesson) */}
         <ProgressionEditor moduleId={module.id} />
+        <ModulePluginEditor moduleId={module.id} lessons={list} lessonsPending={lessons.isPending} />
 
         <section className="mt-36">
           <SectionLabel count={list.length}>Lessons</SectionLabel>
@@ -300,7 +302,6 @@ function Editor({ module }: { module: Module }) {
             <p className="text-body text-muted">Select a lesson on the map to edit it.</p>
           ) : null}
         </div>
-
       </div>
     </div>
   )

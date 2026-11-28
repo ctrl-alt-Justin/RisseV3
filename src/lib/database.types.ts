@@ -1,4 +1,4 @@
-import type { Answer, QuestionData, QuestionType, Stage } from './questions'
+import type { Answer, QuestionData, QuestionType, Stage } from './questions.ts'
 
 // Types for the Supabase schema in supabase/migrations.
 // Hand-written to match the SQL; once the project is linked you can regenerate with:
@@ -56,6 +56,16 @@ export type Log = {
   pinned: boolean
   /** Archived logs are hidden from the main Logs list. */
   archived: boolean
+  created_at: string
+}
+
+export type LogTutorTurn = {
+  id: string
+  log_id: string
+  question: string
+  answer: string
+  attachment_name: string | null
+  attachment_text: string | null
   created_at: string
 }
 
@@ -117,6 +127,13 @@ export type ModuleRelationKind = 'prerequisite' | 'related'
 export type ModuleRelation = { module_id: string; other_id: string; kind: ModuleRelationKind; created_at: string }
 
 export type LessonPrerequisite = { lesson_id: string; requires_id: string }
+export type ModulePlugin = {
+  id: string
+  module_id: string
+  lesson_id: string | null
+  plugin_key: 'scribby-do'
+  guide: string
+}
 export type LessonProgress = { user_id: string; lesson_id: string; completed_at: string }
 
 export type Class = { id: string; mentor_id: string; name: string; subject: string; description: string; created_at: string }
@@ -173,6 +190,7 @@ export type Database = {
       user_skills: Table<UserSkill, { skill: string; user_id?: string; created_at?: string }>
       projects: Table<Project, { name: string } & Partial<Omit<Project, 'name'>>>
       logs: Table<Log, { title: string } & Partial<Omit<Log, 'title'>>>
+      log_tutor_turns: Table<LogTutorTurn, Omit<LogTutorTurn, 'created_at'>>
       badges: Table<Badge, Partial<Badge> & { id: string; name: string }>
       user_badges: Table<UserBadge, { badge_id: string; user_id?: string; earned_at?: string }>
       modules: Table<Module, Partial<Module>>
@@ -182,6 +200,7 @@ export type Database = {
       user_concepts: Table<UserConcept, { concept_id: string } & Partial<Omit<UserConcept, 'concept_id'>>>
       module_lessons: Table<ModuleLesson, { module_id: string } & Partial<Omit<ModuleLesson, 'module_id'>>>
       lesson_prerequisites: Table<LessonPrerequisite, LessonPrerequisite>
+      module_plugins: Table<ModulePlugin, Omit<ModulePlugin, 'id'>, Pick<ModulePlugin, 'guide'>>
       module_relations: Table<ModuleRelation, Omit<ModuleRelation, 'created_at'> & { created_at?: string }>
       lesson_progress: Table<LessonProgress, { lesson_id: string; user_id?: string; completed_at?: string }>
       classes: Table<Class, { name: string } & Partial<Omit<Class, 'name'>>>
@@ -206,6 +225,17 @@ export type Database = {
     Views: Record<never, never>
     Functions: {
       load_demo_data: { Args: Record<string, never>; Returns: undefined }
+      tutor_curriculum: {
+        Args: { p_lesson: string | null; p_query: string }
+        Returns: {
+          module_id: string
+          module_title: string
+          lesson_title: string
+          lesson_text: string
+          completed_steps: number
+          total_steps: number
+        }[]
+      }
       add_student_by_email: { Args: { p_class: string; p_email: string }; Returns: Profile }
       unenroll_module: { Args: { p_module: string }; Returns: undefined }
       add_lesson_time: { Args: { p_lesson: string; p_seconds: number }; Returns: undefined }

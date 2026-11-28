@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import attachIcon from '../assets/figma/icon-attach.svg'
 import binocularsIcon from '../assets/figma/icon-binoculars.svg'
@@ -11,9 +11,12 @@ import { dateNameSorts, matches, SearchToggle, sortBy, SortMenu } from '../compo
 import { ProjectMenu } from '../components/NotebookMenus'
 import { LogRow, pinnedFirst } from '../components/NotebookItems'
 import { Pager, paginate } from '../components/Pager'
+import { AttachmentStatus, TutorModePicker } from '../components/TutorControls'
 import { ErrorState, IconButton, LoadingState, SectionLabel } from '../components/ui'
 import { useCreateLog, useLogs, useProjects, useUpdateProject } from '../data/queries'
+import { tutorDraft, useTutorAttachment } from '../data/tutor'
 import type { Log } from '../lib/database.types'
+import { MAX_QUESTION, type TutorMode } from '../lib/tutorProtocol'
 
 const LOGS_PER_PAGE = 5
 const LOG_SORTS = dateNameSorts<Log>((l) => l.title)
@@ -161,30 +164,25 @@ export function ProjectView() {
   )
 }
 
-/** The project's Ask Risse box: each question is saved as a log in this project. */
+/** The project's Ask Risse box opens a new conversation saved under the project. */
 function AskProject({ projectId }: { projectId: string }) {
+  const navigate = useNavigate()
   const [question, setQuestion] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [mode, setMode] = useState<TutorMode>('socratic')
+  const attachment = useTutorAttachment()
   const fileRef = useRef<HTMLInputElement>(null)
   const createLog = useCreateLog()
 
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 3000)
-    return () => clearTimeout(t)
-  }, [notice])
-
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
-    const text = question.trim()
-    if (!text || createLog.isPending) return
+    const draft = tutorDraft(question, attachment.file)
+    if (!draft || createLog.isPending || attachment.reading) return
+    setNotice(null)
     createLog.mutate(
-      { question: text, projectId },
+      { question: draft.question, projectId },
       {
-        onSuccess: () => {
-          setQuestion('')
-          setNotice('Saved to Logs')
-        },
+        onSuccess: (log) => navigate(`/notebooks/logs/${log.id}`, { state: { draft, mode } }),
         onError: (err) => setNotice(`Couldn’t save: ${err.message}`),
       },
     )
@@ -200,10 +198,11 @@ function AskProject({ projectId }: { projectId: string }) {
       </label>
       <textarea
         id="ask-project"
+        maxLength={MAX_QUESTION}
         value={question}
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
             submit()
           }
@@ -212,15 +211,20 @@ function AskProject({ projectId }: { projectId: string }) {
         className="absolute inset-x-0 top-0 bottom-70 resize-none bg-transparent px-56 pt-34 text-body leading-[1.3] text-ink caret-orange outline-none placeholder:text-muted"
       />
 
-      <p role="status" aria-live="polite" className="absolute bottom-28 left-56 text-caption text-subtle">
-        {notice}
+      <p role="status" aria-live="polite" className="absolute right-32 bottom-65 left-56 text-caption text-flame">
+        {attachment.error || notice}
       </p>
+      <div className="absolute right-145 bottom-25 left-56 flex min-w-0 items-center gap-8">
+        <TutorModePicker mode={mode} onChange={setMode} />
+        <AttachmentStatus name={attachment.file?.name} onRemove={() => attachment.replace()} />
+      </div>
 
       <input
         ref={fileRef}
         type="file"
+        accept={attachment.accept}
         className="hidden"
-        onChange={(e) => e.target.files?.[0] && setNotice(`Attached ${e.target.files[0].name}`)}
+        onChange={attachment.choose}
       />
       <IconButton
         icon={attachIcon}
@@ -232,7 +236,7 @@ function AskProject({ projectId }: { projectId: string }) {
         icon={sendIcon}
         label="Send"
         type="submit"
-        disabled={!question.trim() || createLog.isPending}
+        disabled={(!question.trim() && !attachment.file) || createLog.isPending || attachment.reading}
         className="absolute right-36 bottom-14 disabled:cursor-not-allowed disabled:opacity-40"
       />
     </form>

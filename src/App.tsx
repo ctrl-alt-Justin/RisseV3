@@ -8,6 +8,7 @@ import { LoadingState } from './components/ui'
 import { AskRisse } from './pages/AskRisse'
 import { HomeRoute } from './pages/HomeRoute'
 import { Login } from './pages/Login'
+import { LogView } from './pages/LogView'
 import { Modules } from './pages/Modules'
 import { Notebooks } from './pages/Notebooks'
 import { ProjectView } from './pages/ProjectView'
@@ -23,6 +24,7 @@ import {
   Library,
   ModuleEditor,
   ModuleOverview,
+  ScribbyDoPage,
   StudentReport,
 } from './lazyPages'
 
@@ -34,10 +36,17 @@ export default function App() {
         <Routes>
           <Route path="login" element={<Login />} />
           <Route element={<RequireAuth />}>
+            <Route element={<RoleGate role="student" />}>
+              <Route path="modules/:moduleId/scribby-do/:activityId" element={<ScribbyDoPage />} />
+            </Route>
+            <Route element={<RoleGate role="mentor" />}>
+              <Route path="library/:moduleId/scribby-do/:activityId" element={<ScribbyDoPage preview />} />
+            </Route>
             <Route element={<AppLayout />}>
               <Route element={<RoleGate role="student" />}>
                 <Route path="notebooks" element={<Notebooks />} />
                 <Route path="notebooks/ask" element={<AskRisse />} />
+                <Route path="notebooks/logs/:logId" element={<LogView />} />
                 <Route path="notebooks/projects/:projectId" element={<ProjectView />} />
                 <Route path="modules" element={<Modules />} />
                 <Route path="modules/:moduleId" element={<ModuleOverview />} />

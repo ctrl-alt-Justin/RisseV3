@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/r
 import type { Enrollment, LessonPrerequisite, Module, ModuleLesson, ModuleRelation, UserStar } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 import { keys } from './queries'
+import { modulePluginsKey } from './modulePlugins'
 import { progressKeys } from './recall'
 
 /*
@@ -115,6 +116,7 @@ export function useCompleteLesson(moduleId: string) {
     mutationFn: async (lessonId: string) => must(await supabase.from('lesson_progress').insert({ lesson_id: lessonId })),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: learnKeys.module(moduleId) })
+      qc.invalidateQueries({ queryKey: modulePluginsKey(moduleId) })
       qc.invalidateQueries({ queryKey: keys.enrollments })
       qc.invalidateQueries({ queryKey: learnKeys.stars })
     },
@@ -130,6 +132,7 @@ export function useUnenroll() {
       qc.invalidateQueries({ queryKey: keys.enrollments })
       qc.invalidateQueries({ queryKey: learnKeys.stars })
       qc.invalidateQueries({ queryKey: learnKeys.module(moduleId) })
+      qc.invalidateQueries({ queryKey: modulePluginsKey(moduleId) })
       // Progression ladder answers are reset too.
       qc.invalidateQueries({ queryKey: progressKeys.module(moduleId) })
       qc.invalidateQueries({ queryKey: progressKeys.scores })

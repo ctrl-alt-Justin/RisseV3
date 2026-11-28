@@ -1,7 +1,7 @@
-import { Archive, ArchiveRestore, Pin, PinOff, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, FolderInput, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import kebabIcon from '../assets/figma/icon-kebab.svg'
-import { useDeleteLog, useDeleteProject, useUpdateLog, useUpdateProject } from '../data/queries'
+import { useDeleteLog, useDeleteProject, useProjects, useUpdateLog, useUpdateProject } from '../data/queries'
 import type { Log, Project } from '../lib/database.types'
 import { IconButton } from './ui'
 import { useDismiss } from './useDismiss'
@@ -18,6 +18,8 @@ function PinArchiveMenu({
   archived,
   deleteNote,
   onUpdate,
+  onRename,
+  move,
   onDelete,
   busy,
   error,
@@ -28,6 +30,8 @@ function PinArchiveMenu({
   archived: boolean
   deleteNote: string
   onUpdate: (patch: Patch, done: () => void) => void
+  onRename: (name: string, done: () => void) => void
+  move?: { projectId: string | null; change: (projectId: string | null, done: () => void) => void }
   onDelete: (done: () => void) => void
   busy: boolean
   error: Error | null
@@ -35,11 +39,14 @@ function PinArchiveMenu({
 }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [editing, setEditing] = useState<'name' | 'project' | null>(null)
+  const [value, setValue] = useState('')
   const ref = useRef<HTMLDivElement>(null)
 
   const close = useCallback(() => {
     setOpen(false)
     setConfirming(false)
+    setEditing(null)
   }, [])
   useDismiss(ref, open, close)
 
@@ -84,8 +91,30 @@ function PinArchiveMenu({
                 </button>
               </div>
             </div>
+          ) : editing === 'name' ? (
+            <form className="px-16 py-8" onSubmit={(event) => {
+              event.preventDefault()
+              if (value.trim() && !busy) onRename(value.trim(), close)
+            }}>
+              <input autoFocus aria-label="New title" value={value} maxLength={160}
+                onChange={(event) => setValue(event.target.value)}
+                className="w-full rounded-thumb border border-muted bg-white px-10 py-6 text-caption text-ink" />
+              <button type="submit" disabled={!value.trim() || busy} className="mt-8 text-caption text-flame underline disabled:opacity-50">
+                Save name
+              </button>
+            </form>
+          ) : editing === 'project' && move ? (
+            <MoveLogForm projectId={move.projectId} busy={busy} onMove={(id) => move.change(id, close)} />
           ) : (
             <>
+              <button type="button" role="menuitem" disabled={busy} className={`${item} text-ink`}
+                onClick={() => { setValue(name); setEditing('name') }}>
+                <Pencil className="size-18" aria-hidden /> Rename
+              </button>
+              {move && <button type="button" role="menuitem" disabled={busy} className={`${item} text-ink`}
+                onClick={() => setEditing('project')}>
+                <FolderInput className="size-18" aria-hidden /> Move to project
+              </button>}
               <button
                 type="button"
                 role="menuitem"
@@ -129,7 +158,34 @@ function PinArchiveMenu({
   )
 }
 
-export function LogMenu({ log, className }: { log: Log; className?: string }) {
+function MoveLogForm({ projectId, busy, onMove }: {
+  projectId: string | null
+  busy: boolean
+  onMove: (id: string | null) => void
+}) {
+  const projects = useProjects()
+  const [selected, setSelected] = useState(projectId ?? '')
+  return (
+    <form className="px-16 py-8" onSubmit={(event) => {
+      event.preventDefault()
+      if (!busy && !projects.isPending && !projects.error && selected !== (projectId ?? '')) onMove(selected || null)
+    }}>
+      <select aria-label="Destination project" value={selected} onChange={(event) => setSelected(event.target.value)}
+        disabled={projects.isPending || Boolean(projects.error)}
+        className="w-full rounded-thumb border border-muted bg-white px-8 py-6 text-caption text-ink">
+        <option value="">No project</option>
+        {projects.data?.filter((project) => !project.archived || project.id === projectId).map((project) => (
+          <option value={project.id} key={project.id}>{project.name}</option>
+        ))}
+      </select>
+      {projects.error && <p role="alert" className="mt-6 text-tiny text-flame">Couldn’t load projects.</p>}
+      <button type="submit" disabled={busy || projects.isPending || Boolean(projects.error) || selected === (projectId ?? '')}
+        className="mt-8 text-caption text-flame underline disabled:opacity-50">Move log</button>
+    </form>
+  )
+}
+
+export function LogMenu({ log, className, onDeleted }: { log: Log; className?: string; onDeleted?: () => void }) {
   const update = useUpdateLog()
   const remove = useDeleteLog()
   return (
@@ -139,7 +195,13 @@ export function LogMenu({ log, className }: { log: Log; className?: string }) {
       archived={log.archived}
       deleteNote="This can't be undone."
       onUpdate={(patch, done) => update.mutate({ id: log.id, patch }, { onSuccess: done })}
-      onDelete={(done) => remove.mutate(log.id, { onSuccess: done })}
+      onRename={(title, done) => update.mutate({ id: log.id, patch: { title } }, { onSuccess: done })}
+      move={{ projectId: log.project_id, change: (project_id, done) =>
+        update.mutate({ id: log.id, patch: { project_id } }, { onSuccess: done }) }}
+      onDelete={(done) => remove.mutate(log.id, { onSuccess: () => {
+        done()
+        onDeleted?.()
+      } })}
       busy={update.isPending || remove.isPending}
       error={update.error ?? remove.error}
       className={className}
@@ -166,6 +228,7 @@ export function ProjectMenu({
       archived={project.archived}
       deleteNote="Its logs are kept in Notebooks. This can't be undone."
       onUpdate={(patch, done) => update.mutate({ id: project.id, patch }, { onSuccess: done })}
+      onRename={(name, done) => update.mutate({ id: project.id, patch: { name } }, { onSuccess: done })}
       onDelete={(done) =>
         remove.mutate(project.id, {
           onSuccess: () => {
